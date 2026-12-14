@@ -1,6 +1,7 @@
 export const COINGECKO_BASE = 'https://pro-api.coingecko.com/api/v3';
 export const NETWORK = 'solana';
 export const PUBLIC_SOLANA_RPC = 'https://solana-rpc.publicnode.com';
+export const FALLBACK_SOLANA_RPC = 'https://api.mainnet-beta.solana.com';
 export const CACHE_CONTROL_PUBLIC = 'public, max-age=300';
 export const CACHE_CONTROL_ARCHIVE = 'public, max-age=3600';
 
@@ -60,7 +61,7 @@ export const SAMPLING = {
   requestDelayMs: 120,
   enrichDepartedOhlcvCount: 3,
   solanaSamplePerCohort: 3,
-  solanaBatchSize: 10,
+  solanaBatchSize: 100,
   maxRetries: 1,
   maxSubrequests: 46,
   maxSurvivors: 8,

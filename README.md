@@ -22,6 +22,10 @@ Rows need a creation time, liquidity, and 6-hour and 24-hour volume and transact
 
 For up to three entries in *Recently departed*, the Worker also requests hourly OHLCV candles from `/onchain/networks/solana/pools/{address}/ohlcv/hour`. The latest nonzero-volume candle and peak hourly volume describe observed trading in the returned history. Newest-first sampling favors younger pools within each window, and removed pools can disappear from the index. The report is a sample and offers no price forecast. [Data provided by CoinGecko](https://www.coingecko.com)
 
+## Token check
+
+Paste any Solana mint into the page (or open `https://lifespan-solana.pages.dev/?mint=<address>`). The Worker endpoint `GET /lookup?mint=` reads the token's pools from CoinGecko (`/onchain/networks/solana/tokens/{mint}/pools`), sums the last 6 hours of trades and volume across them, applies the same Alive / Fading / Dead rule, and compares the token with the age point closest to its age in the latest edition.
+
 ## How Solana is used
 
 Each hourly run picks three evenly spaced mints from each nonempty age group and reads them with confirmed `getMultipleAccounts` calls (ten accounts per call). The Worker reads `mintAuthority`, `freezeAuthority` and the token program from `jsonParsed` mint accounts. A null authority means it has been revoked. It groups resolved mints by authority status and computes the share that is still *Alive* in each group. Finding so far: nearly every new launchpad token already has its mint authority revoked, so a revoked authority alone no longer separates survivors from the rest.

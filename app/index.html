@@ -14,25 +14,17 @@
       content="Daily actuarial report tracking Solana token survival rates, half-life, launchpads, and on-chain mint authorities."
     />
     <meta property="og:image" content="assets/lifespan-icon-1024.png" />
-    <meta name="theme-color" content="#08080B" />
+    <meta name="theme-color" content="#ECEAF3" />
     <link rel="icon" type="image/png" href="assets/lifespan-icon-512.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Instrument+Sans:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <div class="edition-bar">
-      <div class="wrap edition-bar-inner">
-        <span id="edition-date">ISSUE · LOADING</span>
-        <span>SOLANA ACTUARIAL REPORT</span>
-        <span id="edition-status"><span class="edition-dot" id="status-dot"></span>CONNECTING</span>
-      </div>
-    </div>
-
     <header class="masthead">
       <div class="wrap masthead-inner">
         <a href="index.html" class="brand" aria-label="Lifespan home">
@@ -43,7 +35,7 @@
           </span>
         </a>
         <nav class="nav" aria-label="Primary navigation">
-          <a href="index.html" class="nav-link is-active">Today's Report</a>
+          <a href="index.html" class="nav-link is-active">Today's report</a>
           <a href="methodology.html" class="nav-link">Methodology</a>
           <button type="button" class="btn-share" id="open-share-btn" disabled>Share today's report</button>
         </nav>
@@ -57,21 +49,25 @@
       </div>
 
       <section class="hero" aria-labelledby="report-headline">
-        <p class="kicker">
-          <span class="kicker-rule" aria-hidden="true"></span>
-          <span id="hero-kicker">Daily Edition · Solana New Pools (1h–30d)</span>
-        </p>
-        <h1 class="hero-headline" id="report-headline">How long does a Solana token live?</h1>
-        <p class="hero-deck" id="report-deck">
-          Fetching the latest live survival snapshot from CoinGecko megafilter and Solana RPC. No fabricated figures are ever displayed.
-        </p>
-        <div class="hero-actions">
-          <label class="archive-control" id="archive-control" hidden>
-            <span>Edition</span>
-            <select class="archive-select" id="archive-select" aria-label="Select archived report date"></select>
-          </label>
-          <a href="methodology.html" class="nav-link">Read the Methodology →</a>
+        <div class="hero-text">
+          <p class="edition-line"><span id="edition-date">Loading today's edition</span> <span id="edition-status"><span class="edition-dot" id="status-dot"></span>Connecting</span></p>
+          <span id="hero-kicker" hidden></span>
+          <h1 class="hero-headline" id="report-headline">How long does a Solana token live?</h1>
+          <p class="hero-deck" id="report-deck">Fetching the latest snapshot from CoinGecko and Solana.</p>
+          <div class="hero-actions">
+            <label class="archive-control" id="archive-control" hidden>
+              <span>Edition</span>
+              <select class="archive-select" id="archive-select" aria-label="Select archived report date"></select>
+            </label>
+            <a href="methodology.html" class="text-link">How this is measured</a>
+          </div>
         </div>
+        <figure class="cohort" aria-labelledby="cohort-caption">
+          <div class="cohort-grid" id="cohort-grid" aria-hidden="true"></div>
+          <div class="cohort-ages" id="cohort-ages" role="group" aria-label="Choose token age"></div>
+          <figcaption class="cohort-caption" id="cohort-caption">Out of every 100 new tokens, how many are still trading?</figcaption>
+          <div class="cohort-key" aria-hidden="true"><span class="k k-alive"></span>Still trading <span class="k k-fading"></span>Fading <span class="k k-dead"></span>Stopped</div>
+        </figure>
       </section>
 
       <section class="kpi-strip" aria-label="Key survival metrics">
@@ -97,21 +93,33 @@
         </div>
       </section>
 
+      <section class="lookup" aria-labelledby="lookup-title">
+        <div class="lookup-head">
+          <h2 class="section-title" id="lookup-title">Check a token you are watching</h2>
+          <p class="section-note">Paste a Solana mint address. Lifespan reads its pools from CoinGecko and compares it with tokens of the same age.</p>
+        </div>
+        <form class="lookup-form" id="lookup-form" autocomplete="off">
+          <label class="visually-hidden" for="lookup-input">Solana token mint address</label>
+          <input id="lookup-input" name="mint" type="text" inputmode="text" spellcheck="false" placeholder="Mint address, e.g. DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" />
+          <button type="submit" class="btn-primary" id="lookup-btn">Check token</button>
+        </form>
+        <div class="lookup-result" id="lookup-result" aria-live="polite" hidden></div>
+      </section>
+
       <section class="section" aria-labelledby="sec-curve-title">
         <div class="section-head">
           <div>
-            <div class="section-num">01 / Actuarial Curve</div>
-            <h2 class="section-title" id="sec-curve-title">Survival curve (1 hour to 30 days)</h2>
+            <h2 class="section-title" id="sec-curve-title">How many are still trading at each age?</h2>
             <p class="section-note" id="curve-note">
               Percentage of sampled unique tokens classified as Alive inside each age cohort.
             </p>
           </div>
           <div class="seg-toggle" role="tablist" aria-label="Chart mode">
             <button type="button" class="seg-btn is-active" data-chart-mode="survival" role="tab" aria-selected="true">
-              Survival %
+              Still trading
             </button>
             <button type="button" class="seg-btn" data-chart-mode="breakdown" role="tab" aria-selected="false">
-              Alive · Fading · Dead
+              All three groups
             </button>
           </div>
         </div>
@@ -128,7 +136,6 @@
           <div>
             <div class="section-head">
               <div>
-                <div class="section-num">02 / Launchpad Life Table</div>
                 <h2 class="section-title">Which launchpad loses tokens fastest?</h2>
                 <p class="section-note">
                   24h survival is the share still trading at 1 day old; half-life is computed only when sample n ≥ 30.
@@ -158,8 +165,7 @@
           <div>
             <div class="section-head">
               <div>
-                <div class="section-num">03 / On-Chain Solana Check</div>
-                <h2 class="section-title">Does revoking authority help?</h2>
+                <h2 class="section-title">Does revoking mint authority help?</h2>
                 <p class="section-note">
                   Verified directly on Solana via <code>getMultipleAccounts</code> (<code>jsonParsed</code>).
                 </p>
@@ -175,8 +181,7 @@
       <section class="section" aria-labelledby="sec-trend-title">
         <div class="section-head">
           <div>
-            <div class="section-num">04 / Archive</div>
-            <h2 class="section-title" id="sec-trend-title">Daily half-life trend</h2>
+            <h2 class="section-title" id="sec-trend-title">Is the half-life changing day to day?</h2>
             <p class="section-note">
               Tracks how Solana token half-life moves across the first available snapshot of each UTC day.
             </p>
@@ -192,8 +197,7 @@
           <div>
             <div class="section-head">
               <div>
-                <div class="section-num">05 / Long-Lived</div>
-                <h2 class="section-title">Survivors (7–30 days)</h2>
+                <h2 class="section-title">Still trading after a week</h2>
                 <p class="section-note">Tokens 7–30 days old that are still being traded.</p>
               </div>
             </div>
@@ -205,8 +209,7 @@
           <div>
             <div class="section-head">
               <div>
-                <div class="section-num">06 / Obituaries</div>
-                <h2 class="section-title">Recently departed (1–3 days)</h2>
+                <h2 class="section-title">Stopped trading in the last day</h2>
                 <p class="section-note" id="departed-note">
                   Tokens 1–3 days old that nobody has traded in the last 6 hours.
                 </p>
@@ -224,10 +227,10 @@
       <div class="wrap footer-inner">
         <div class="attribution">
           Data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>
-          · On-chain mint checks via Solana RPC.
+          and on-chain mint checks via Solana RPC.
         </div>
         <div>
-          Snapshot sample only — not financial advice. <a href="methodology.html">Methodology &amp; limits</a>
+          A sample, not every token. Not financial advice. <a href="methodology.html">Methodology &amp; limits</a>
         </div>
       </div>
     </footer>

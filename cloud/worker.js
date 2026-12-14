@@ -12,6 +12,7 @@ import {
   buildDailyArchive,
   buildMethodologySnapshot,
   buildReportHeadline,
+  classifyToken,
   computeCohortStats,
   computeDexLifeTable,
   computeHalfLife,
@@ -28,6 +29,9 @@ import {
   selectAuthoritySample,
   resolveSolanaRpc,
 } from './solana.js';
+
+// Bump when the Alive/Dead definition changes so today's archive is rewritten once.
+const METHODOLOGY_VERSION = 2;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -327,6 +331,7 @@ export async function runCollection(env, options = {}) {
       durationMs: Date.now() - startedAtMs,
     },
     errors,
+    methodologyVersion: METHODOLOGY_VERSION,
   };
 
   const firstToday = !report.archivedDates.includes(dateStr);
@@ -335,7 +340,8 @@ export async function runCollection(env, options = {}) {
   const previousComplete = existingLatest?.archiveComplete ??
     (previousResolved > 0 && previousResolved === existingLatest?.authority?.sampledCount);
   const complete = authority.sampledCount > 0 && authority.resolvedCount === authority.sampledCount && !errors.length;
-  const repairArchive = existingLatest?.date === dateStr && !previousComplete && complete;
+  const methodologyChanged = existingLatest?.date === dateStr && existingLatest?.methodologyVersion !== METHODOLOGY_VERSION;
+  const repairArchive = existingLatest?.date === dateStr && ((!previousComplete && complete) || methodologyChanged);
   const archivedToday = firstToday || repairArchive;
   report.archiveComplete = archivedToday ? complete : previousComplete;
   report.archiveResolved = archivedToday ? authority.resolvedCount : previousResolved;
@@ -381,7 +387,7 @@ export default {
         {
           service: 'lifespan-api',
           status: 'ok',
-          endpoints: ['/report', '/days', '/day/YYYY-MM-DD'],
+          endpoints: ['/report', '/days', '/day/YYYY-MM-DD', '/lookup?mint='],
           configured: {
             cgKey: Boolean(env.CG_KEY),
             solanaRpc: resolveSolanaRpc().provider,
@@ -394,6 +400,57 @@ export default {
       );
     }
 
+
+    if (request.method === 'GET' && path === '/lookup') {
+      const mint = (url.searchParams.get('mint') || '').trim();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+        return jsonResponse({ error: 'Enter a Solana token mint address (32 to 44 base58 characters).' }, 400, 'no-store');
+      }
+      if (!env.CG_KEY) return jsonResponse({ error: 'CoinGecko key is not configured.' }, 500, 'no-store');
+      try {
+        const budget = new BudgetTracker(6);
+        const payload = await fetchCoinGeckoJson(`/onchain/networks/${NETWORK}/tokens/${mint}/pools?include=base_token,dex&page=1`, env.CG_KEY, budget);
+        const now = Date.now();
+        const all = parseMegafilterPayload(payload, { id: 'lookup', minHours: 0, maxHours: 1e9 }, now);
+        const own = all.filter((t) => t.mint === mint);
+        if (!own.length) {
+          return jsonResponse({ error: 'CoinGecko has no Solana pool where this token is the base token.', mint }, 404, 'public, max-age=120');
+        }
+        const main = own.slice().sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0))[0];
+        const sum = (k) => own.reduce((acc, t) => acc + (Number(t[k]) || 0), 0);
+        const agg = { txns6h: sum('txns6h'), volume6h: sum('volume6h') };
+        const status = classifyToken(agg);
+        const ageHours = Math.max(...own.map((t) => t.ageHours || 0));
+        let comparison = null;
+        const latest = env.LIFESPAN_KV ? await env.LIFESPAN_KV.get(KV_KEYS.latest, { type: 'json' }) : null;
+        if (ageHours > 1000) {
+          comparison = { outOfRange: true };
+        } else if (latest && Array.isArray(latest.cohorts)) {
+          const pts = latest.cohorts.filter((c) => c.total > 0);
+          if (pts.length) {
+            const near = pts.reduce((best, c) => (Math.abs(Math.log((c.midpointHours || 1) / Math.max(ageHours, 0.5))) < Math.abs(Math.log((best.midpointHours || 1) / Math.max(ageHours, 0.5))) ? c : best), pts[0]);
+            comparison = { label: near.label, survivalPct: near.survivalPct, survivalCi95: near.survivalCi95 || null, total: near.total, edition: latest.generatedAt };
+          }
+        }
+        return jsonResponse({
+          mint,
+          name: main.name,
+          symbol: main.symbol,
+          dexName: main.dexName,
+          poolAddress: main.poolAddress,
+          poolCount: own.length,
+          ageHours: Math.round(ageHours * 10) / 10,
+          status,
+          txns6h: agg.txns6h,
+          volume6h: Math.round(agg.volume6h),
+          liquidityUsd: Math.round(sum('liquidityUsd')),
+          comparison,
+          attribution: 'Data provided by CoinGecko (https://www.coingecko.com)',
+        }, 200, 'public, max-age=120');
+      } catch (err) {
+        return jsonResponse({ error: `Lookup failed: ${String(err.message || err).slice(0, 160)}` }, 502, 'no-store');
+      }
+    }
     if (request.method === 'GET' && path === '/report') {
       if (!env.LIFESPAN_KV) {
         return jsonResponse({ error: 'KV binding LIFESPAN_KV is not configured.' }, 500);

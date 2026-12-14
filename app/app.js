@@ -63,12 +63,12 @@ function fmtUtcTimestamp(iso) {
 }
 
 function fmtIssueDate(dateStr) {
-  if (!dateStr) return 'UNKNOWN';
+  if (!dateStr) return 'unknown date';
   const d = new Date(`${dateStr}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return dateStr;
   return d
     .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-    .toUpperCase();
+    ;
 }
 
 function showNotice(title, bodyHtml) {
@@ -141,8 +141,8 @@ function renderSurvivalCurve(report) {
     for (let i = 0; i <= 4; i += 1) {
       const pct = i * 25;
       const y = padT + plotH - (pct / 100) * plotH;
-      gridSvg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="rgba(245,242,235,0.08)" stroke-width="1" />`;
-      gridSvg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8B8794" font-family="JetBrains Mono, monospace" font-size="11">${pct}%</text>`;
+      gridSvg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="rgba(30,24,48,0.08)" stroke-width="1" />`;
+      gridSvg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#7A7393" font-family="Instrument Sans, sans-serif" font-size="11">${pct}%</text>`;
     }
 
     cohorts.forEach((c, i) => {
@@ -157,19 +157,19 @@ function renderSurvivalCurve(report) {
       const yDead = yFading - deadH;
 
       barsSvg += `<g class="cohort-hit" data-cohort-idx="${i}" tabindex="0" style="cursor:pointer;">`;
-      barsSvg += `<rect x="${x}" y="${yAlive}" width="${bw}" height="${Math.max(0, aliveH)}" fill="#FFC75A" />`;
-      barsSvg += `<rect x="${x}" y="${yFading}" width="${bw}" height="${Math.max(0, fadingH)}" fill="#FF6B40" />`;
-      barsSvg += `<rect x="${x}" y="${yDead}" width="${bw}" height="${Math.max(0, deadH)}" fill="#D93373" fill-opacity="0.72" />`;
-      barsSvg += `<text x="${x + bw / 2}" y="${padT + plotH + 22}" text-anchor="middle" fill="#A6A2AD" font-family="JetBrains Mono, monospace" font-size="10.5">${esc(c.label)}</text>`;
-      barsSvg += `<text x="${x + bw / 2}" y="${padT + plotH + 38}" text-anchor="middle" fill="#6E6B75" font-family="JetBrains Mono, monospace" font-size="9.5">n=${c.total}</text>`;
+      barsSvg += `<rect x="${x}" y="${yAlive}" width="${bw}" height="${Math.max(0, aliveH)}" fill="#E07B12" />`;
+      barsSvg += `<rect x="${x}" y="${yFading}" width="${bw}" height="${Math.max(0, fadingH)}" fill="#C2417A" />`;
+      barsSvg += `<rect x="${x}" y="${yDead}" width="${bw}" height="${Math.max(0, deadH)}" fill="#B9B2CC" fill-opacity="0.72" />`;
+      barsSvg += `<text x="${x + bw / 2}" y="${padT + plotH + 22}" text-anchor="middle" fill="#4A4262" font-family="Instrument Sans, sans-serif" font-size="10.5">${esc(c.label)}</text>`;
+      barsSvg += `<text x="${x + bw / 2}" y="${padT + plotH + 38}" text-anchor="middle" fill="#7A7393" font-family="Instrument Sans, sans-serif" font-size="9.5">n=${c.total}</text>`;
       barsSvg += `</g>`;
     });
 
     container.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Alive, fading, and dead distribution per age cohort">${gridSvg}${barsSvg}</svg>`;
     legend.innerHTML = `
-      <span class="legend-item"><span class="swatch" style="background:#FFC75A"></span>Alive</span>
-      <span class="legend-item"><span class="swatch" style="background:#FF6B40"></span>Fading</span>
-      <span class="legend-item"><span class="swatch" style="background:#D93373"></span>Dead</span>
+      <span class="legend-item"><span class="swatch" style="background:#E07B12"></span>Alive</span>
+      <span class="legend-item"><span class="swatch" style="background:#C2417A"></span>Fading</span>
+      <span class="legend-item"><span class="swatch" style="background:#B9B2CC"></span>Dead</span>
     `;
   } else {
     const hl = report.halfLife;
@@ -189,8 +189,8 @@ function renderSurvivalCurve(report) {
     for (let i = 0; i <= 4; i += 1) {
       const val = (maxY * i) / 4;
       const y = yFor(val);
-      gridSvg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="rgba(245,242,235,0.08)" stroke-width="1" />`;
-      gridSvg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#8B8794" font-family="JetBrains Mono, monospace" font-size="11">${Math.round(val)}%</text>`;
+      gridSvg += `<line x1="${padL}" y1="${y}" x2="${padL + plotW}" y2="${y}" stroke="rgba(30,24,48,0.08)" stroke-width="1" />`;
+      gridSvg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#7A7393" font-family="Instrument Sans, sans-serif" font-size="11">${Math.round(val)}%</text>`;
     }
 
     let stepPath = '';
@@ -213,9 +213,9 @@ function renderSurvivalCurve(report) {
 
       hitsSvg += `<g class="cohort-hit" data-cohort-idx="${i}" tabindex="0" style="cursor:pointer;">`;
       hitsSvg += `<rect x="${x0}" y="${padT}" width="${stepW}" height="${plotH + 10}" fill="transparent" />`;
-      hitsSvg += `<circle cx="${(x0 + x1) / 2}" cy="${y}" r="3.5" fill="#F5F2EB" fill-opacity="0.85" />`;
-      hitsSvg += `<text x="${(x0 + x1) / 2}" y="${padT + plotH + 22}" text-anchor="middle" fill="#A6A2AD" font-family="JetBrains Mono, monospace" font-size="10.5">${esc(c.label)}</text>`;
-      hitsSvg += `<text x="${(x0 + x1) / 2}" y="${padT + plotH + 38}" text-anchor="middle" fill="#6E6B75" font-family="JetBrains Mono, monospace" font-size="9.5">n=${c.total}</text>`;
+      hitsSvg += `<circle cx="${(x0 + x1) / 2}" cy="${y}" r="3.5" fill="#1E1830" fill-opacity="0.85" />`;
+      hitsSvg += `<text x="${(x0 + x1) / 2}" y="${padT + plotH + 22}" text-anchor="middle" fill="#4A4262" font-family="Instrument Sans, sans-serif" font-size="10.5">${esc(c.label)}</text>`;
+      hitsSvg += `<text x="${(x0 + x1) / 2}" y="${padT + plotH + 38}" text-anchor="middle" fill="#7A7393" font-family="Instrument Sans, sans-serif" font-size="9.5">n=${c.total}</text>`;
       hitsSvg += `</g>`;
     });
 
@@ -224,8 +224,8 @@ function renderSurvivalCurve(report) {
     let thresholdSvg = '';
     if (hl?.targetSurvival != null && hl.targetSurvival > 0) {
       const ty = yFor(hl.targetSurvival * 100);
-      thresholdSvg += `<line x1="${padL}" y1="${ty}" x2="${padL + plotW}" y2="${ty}" stroke="rgba(245,242,235,0.42)" stroke-width="1.5" stroke-dasharray="6 6" />`;
-      thresholdSvg += `<text x="${padL + plotW}" y="${ty - 7}" text-anchor="end" fill="rgba(245,242,235,0.75)" font-family="JetBrains Mono, monospace" font-size="10">50% of baseline (${(hl.targetSurvival * 100).toFixed(1)}%)</text>`;
+      thresholdSvg += `<line x1="${padL}" y1="${ty}" x2="${padL + plotW}" y2="${ty}" stroke="rgba(30,24,48,0.42)" stroke-width="1.5" stroke-dasharray="6 6" />`;
+      thresholdSvg += `<text x="${padL + plotW}" y="${ty - 7}" text-anchor="end" fill="rgba(30,24,48,0.75)" font-family="Instrument Sans, sans-serif" font-size="10">50% of baseline (${(hl.targetSurvival * 100).toFixed(1)}%)</text>`;
     }
 
     let markerSvg = '';
@@ -240,10 +240,10 @@ function renderSurvivalCurve(report) {
         const dotX = padL + (idxA + 0.5) * stepW + frac * (idxB - idxA) * stepW;
         const dotY = yFor(hl.targetSurvival * 100);
         markerSvg = `
-          <circle cx="${dotX}" cy="${dotY}" r="14" fill="#FF6B40" fill-opacity="0.22" />
+          <circle cx="${dotX}" cy="${dotY}" r="14" fill="#C2417A" fill-opacity="0.22" />
           <circle cx="${dotX}" cy="${dotY}" r="8" fill="#FFFFFF" />
-          <circle cx="${dotX}" cy="${dotY}" r="4" fill="#FF6B40" />
-          <text x="${Math.min(width - 90, Math.max(padL + 60, dotX))}" y="${Math.max(16, dotY - 16)}" text-anchor="middle" fill="#FFFFFF" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700">Half-life: ${esc(hl.display)}</text>
+          <circle cx="${dotX}" cy="${dotY}" r="4" fill="#C2417A" />
+          <text x="${Math.min(width - 90, Math.max(padL + 60, dotX))}" y="${Math.max(16, dotY - 16)}" text-anchor="middle" fill="#1E1830" font-family="Instrument Sans, sans-serif" font-size="11" font-weight="700">Half-life: ${esc(hl.display)}</text>
         `;
       }
     }
@@ -252,13 +252,13 @@ function renderSurvivalCurve(report) {
       <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Solana token step survival curve from 1 hour to 30 days">
         <defs>
           <linearGradient id="curveStroke" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#FFC75A" />
-            <stop offset="52%" stop-color="#FF6B40" />
-            <stop offset="100%" stop-color="#D93373" />
+            <stop offset="0%" stop-color="#E07B12" />
+            <stop offset="52%" stop-color="#C2417A" />
+            <stop offset="100%" stop-color="#B9B2CC" />
           </linearGradient>
           <linearGradient id="curveFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#FF8C42" stop-opacity="0.25" />
-            <stop offset="100%" stop-color="#D93373" stop-opacity="0.02" />
+            <stop offset="0%" stop-color="#E07B12" stop-opacity="0.25" />
+            <stop offset="100%" stop-color="#B9B2CC" stop-opacity="0.02" />
           </linearGradient>
         </defs>
         ${gridSvg}
@@ -271,7 +271,7 @@ function renderSurvivalCurve(report) {
     `;
 
     legend.innerHTML = `
-      <span class="legend-item"><span class="swatch" style="background:linear-gradient(90deg,#FFC75A,#FF6B40,#D93373)"></span>Alive survival rate</span>
+      <span class="legend-item"><span class="swatch" style="background:linear-gradient(90deg,#E07B12,#C2417A,#B9B2CC)"></span>Alive survival rate</span>
       <span class="legend-item"><span class="swatch-line"></span>50% of 1-hour survival</span>
       <span class="legend-item"><span class="swatch-dot"></span>Half-life crossing</span>
     `;
@@ -282,7 +282,7 @@ function renderSurvivalCurve(report) {
     const c = cohorts[idx];
     if (!c) return;
     const html = `
-      <div style="color:#FFC75A;font-weight:700;margin-bottom:4px;">Age ${esc(c.label)} (median sampled age ${fmtAge(c.medianAgeHours)})</div>
+      <div style="color:#E07B12;font-weight:700;margin-bottom:4px;">Age ${esc(c.label)} (median sampled age ${fmtAge(c.medianAgeHours)})</div>
       <div>Still trading: <strong>${fmtPct(c.survivalPct)}</strong>${Array.isArray(c.survivalCi95) ? ` <span style="opacity:.7">(95% CI ${c.survivalCi95[0]}–${c.survivalCi95[1]}%)</span>` : ''}</div>
       <div>Alive: ${c.alive} · Fading: ${c.fading} · Dead: ${c.dead} (n=${c.total})</div>
       <div>Median liquidity ${fmtUsd(c.medianLiquidityUsd)} · Median 24h vol ${fmtUsd(c.medianVolume24h)}</div>
@@ -367,7 +367,7 @@ function renderAuthorityPanel(report) {
     <div class="auth-bar-group">
       <div class="auth-bar-meta">
         <span class="auth-bar-label">Mint authority revoked</span>
-        <span class="auth-bar-stat">${rev.survivalPct != null ? `${revPct.toFixed(1)}%` : 'no data'} <span style="color:#736F7D;">(n=${rev.total})</span></span>
+        <span class="auth-bar-stat">${rev.survivalPct != null ? `${revPct.toFixed(1)}%` : 'no data'} <span style="color:#7A7393;">(n=${rev.total})</span></span>
       </div>
       <div class="auth-track">
         <div class="auth-fill auth-fill-revoked" style="width:${(revPct / maxBar) * 100}%"></div>
@@ -376,7 +376,7 @@ function renderAuthorityPanel(report) {
     <div class="auth-bar-group">
       <div class="auth-bar-meta">
         <span class="auth-bar-label">Mint authority still active</span>
-        <span class="auth-bar-stat">${act.survivalPct != null ? `${actPct.toFixed(1)}%` : 'no data'} <span style="color:#736F7D;">(n=${act.total})</span></span>
+        <span class="auth-bar-stat">${act.survivalPct != null ? `${actPct.toFixed(1)}%` : 'no data'} <span style="color:#7A7393;">(n=${act.total})</span></span>
       </div>
       <div class="auth-track">
         <div class="auth-fill auth-fill-active" style="width:${(actPct / maxBar) * 100}%"></div>
@@ -430,19 +430,19 @@ function renderTrend(report) {
     const x = xFor(i);
     const y = yFor(p.halfLifeHours);
     path += i === 0 ? `M ${x} ${y}` : ` L ${x} ${y}`;
-    dots += `<circle cx="${x}" cy="${y}" r="4.5" fill="#FFFFFF" stroke="#FF6B40" stroke-width="2" />`;
+    dots += `<circle cx="${x}" cy="${y}" r="4.5" fill="#FFFFFF" stroke="#C2417A" stroke-width="2" />`;
     if (i === 0 || i === points.length - 1 || points.length <= 7) {
-      dots += `<text x="${x}" y="${padT + plotH + 24}" text-anchor="middle" fill="#A6A2AD" font-family="JetBrains Mono, monospace" font-size="11">${esc(p.date.slice(5))}</text>`;
+      dots += `<text x="${x}" y="${padT + plotH + 24}" text-anchor="middle" fill="#4A4262" font-family="Instrument Sans, sans-serif" font-size="11">${esc(p.date.slice(5))}</text>`;
     }
   });
 
   container.innerHTML = `
     <div class="chart-box">
       <svg class="chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Daily half-life trend chart">
-        <line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="rgba(245,242,235,0.16)" />
-        <text x="${padL - 8}" y="${padT + 8}" text-anchor="end" fill="#8B8794" font-family="JetBrains Mono, monospace" font-size="11">${maxVal.toFixed(0)}h</text>
-        <text x="${padL - 8}" y="${padT + plotH + 4}" text-anchor="end" fill="#8B8794" font-family="JetBrains Mono, monospace" font-size="11">0h</text>
-        <path d="${path}" fill="none" stroke="#FFC75A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        <line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" stroke="rgba(30,24,48,0.16)" />
+        <text x="${padL - 8}" y="${padT + 8}" text-anchor="end" fill="#7A7393" font-family="Instrument Sans, sans-serif" font-size="11">${maxVal.toFixed(0)}h</text>
+        <text x="${padL - 8}" y="${padT + plotH + 4}" text-anchor="end" fill="#7A7393" font-family="Instrument Sans, sans-serif" font-size="11">0h</text>
+        <path d="${path}" fill="none" stroke="#E07B12" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
         ${dots}
       </svg>
     </div>
@@ -540,6 +540,40 @@ function renderDeparted(report) {
     .join('');
 }
 
+
+const AGE_WORDS = { '1h': '1 hour', '3h': '3 hours', '6h': '6 hours', '12h': '12 hours', '1d': '1 day', '2d': '2 days', '3d': '3 days', '5d': '5 days', '7d': '7 days', '14d': '14 days', '30d': '30 days' };
+let cohortTimer = null;
+function renderCohortGrid(report) {
+  const grid = document.getElementById('cohort-grid');
+  const ages = document.getElementById('cohort-ages');
+  const cap = document.getElementById('cohort-caption');
+  if (!grid || !ages || !cap) return;
+  const cohorts = (report.cohorts || []).filter((c) => c && c.total > 0);
+  if (!cohorts.length) { cap.textContent = 'No data in this edition.'; return; }
+  if (grid.children.length !== 100) {
+    grid.innerHTML = Array.from({ length: 100 }, (_, i) => `<span class="dot" style="--i:${i}"></span>`).join('');
+  }
+  const dots = Array.from(grid.children);
+  const show = (idx) => {
+    const c = cohorts[idx];
+    const a = Math.round((c.alive / c.total) * 100);
+    const f = Math.min(100 - a, Math.round((c.fading / c.total) * 100));
+    dots.forEach((d, i) => { d.className = 'dot' + (i < a ? ' alive' : i < a + f ? ' fading' : ''); });
+    ages.querySelectorAll('button').forEach((b, i) => { b.classList.toggle('is-active', i === idx); b.setAttribute('aria-pressed', i === idx ? 'true' : 'false'); });
+    const age = AGE_WORDS[c.label] || c.label;
+    cap.innerHTML = `At ${esc(age)} old, <strong>${a} of every 100</strong> new tokens are still trading. ${f} are fading and ${100 - a - f} have stopped. <span style="opacity:.6;font-weight:400;font-size:.75em">(n=${c.total})</span>`;
+  };
+  ages.innerHTML = cohorts.map((c, i) => `<button type="button" data-idx="${i}">${esc(c.label)}</button>`).join('');
+  ages.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { clearInterval(cohortTimer); show(Number(b.dataset.idx)); }));
+  clearInterval(cohortTimer);
+  show(0);
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduce) {
+    let k = 0;
+    cohortTimer = setInterval(() => { k += 1; if (k >= cohorts.length) { clearInterval(cohortTimer); return; } show(k); }, 1100);
+  }
+}
+
 function renderReport(report, isArchive = false) {
   state.report = report;
 
@@ -550,14 +584,12 @@ function renderReport(report, isArchive = false) {
   const deck = document.getElementById('report-deck');
   const shareBtn = document.getElementById('open-share-btn');
 
-  if (editionDate) editionDate.textContent = `ISSUE · ${fmtIssueDate(report.date)}`;
+  if (editionDate) editionDate.textContent = `Edition of ${fmtIssueDate(report.date)}`;
   if (editionStatus) {
-    editionStatus.innerHTML = `<span class="edition-dot"></span>${isArchive ? 'ARCHIVE EDITION' : `LIVE · UPDATED ${esc(fmtUtcTimestamp(report.generatedAt))}`}`;
+    editionStatus.innerHTML = `<span class="edition-dot"></span>${isArchive ? 'Archived edition' : `Live, updated ${esc(fmtUtcTimestamp(report.generatedAt))}`}`;
   }
   if (kicker) {
-    kicker.textContent = isArchive
-      ? `Archived Edition · ${report.date}`
-      : 'Daily Edition · Solana New Pools (1h–30d)';
+    kicker.textContent = '';
   }
 
   const hlDisplay = report.halfLife?.display || 'no data';
@@ -573,7 +605,7 @@ function renderReport(report, isArchive = false) {
         : 'Daily Solana token survival report.');
   }
   if (deck) {
-    deck.textContent = `Measured from ${fmtInt(sampleCount)} unique Solana tokens (${fmtInt(scannedCount)} pools scanned) across ${fmtInt((report.cohorts || []).length)} age points. Age is measured from pool creation. Each group is a separate sample.`;
+    deck.textContent = `Every hour Lifespan samples new Solana pools at ${fmtInt((report.cohorts || []).length)} ages, from 1 hour to 30 days, and checks whether anyone still trades them. This edition covers ${fmtInt(sampleCount)} tokens.`;
   }
 
   document.getElementById('kpi-halflife').textContent = hlDisplay;
@@ -595,16 +627,17 @@ function renderReport(report, isArchive = false) {
   const ra = report.authority || {};
   const revN = ra.revoked?.total || 0, actN = ra.active?.total || 0;
   document.getElementById('kpi-auth-delta').textContent =
-    delta != null ? `${delta > 0 ? '+' : ''}${delta.toFixed(1)} pp` : (revN + actN > 0 ? `${Math.round((revN / (revN + actN)) * 100)}% revoked` : 'no data');
+    delta != null ? `${delta > 0 ? '+' : ''}${delta.toFixed(1)} pp` : (revN + actN > 0 ? `${Math.round((revN / (revN + actN)) * 100)}%` : 'no data');
   document.getElementById('kpi-auth-delta-sub').textContent =
     report.authority?.resolvedCount != null
-      ? `On-chain sample n=${report.authority.resolvedCount}`
+      ? (delta == null && revN + actN > 0 ? `of ${revN + actN} mints checked on-chain have it revoked` : `Survival gap, revoked vs active (n=${report.authority.resolvedCount})`)
       : 'Mint revoked vs active';
 
   document.getElementById('kpi-sample').textContent = fmtInt(sampleCount);
   document.getElementById('kpi-sample-sub').textContent =
     scannedCount != null ? `${fmtInt(scannedCount)} pools deduplicated` : 'Unique tokens deduplicated';
 
+  renderCohortGrid(report);
   renderSurvivalCurve(report);
   renderDexTable(report);
   renderAuthorityPanel(report);
@@ -629,9 +662,12 @@ function renderReport(report, isArchive = false) {
   if (shareBtn) shareBtn.disabled = isArchive;
 
   if (Array.isArray(report.errors) && report.errors.length > 0) {
+    const rpcOnly = report.errors.every((e) => String(e).startsWith('Solana RPC'));
     showNotice(
-      'Partial snapshot notice',
-      `This edition completed with ${esc(report.errors.length)} minor fetch warning(s). Figures reflect only successfully retrieved records.`
+      rpcOnly ? 'On-chain check skipped this hour' : 'Some data was missing this hour',
+      rpcOnly
+        ? 'The public Solana RPC rate-limited this run, so the mint authority check is empty. All CoinGecko figures are complete; the check retries next hour.'
+        : `${esc(report.errors.length)} request(s) failed in this run. The figures use only the records that loaded.`
     );
   } else {
     hideNotice();
@@ -747,8 +783,8 @@ async function loadLiveReport() {
   try {
     const res = await fetch(`${state.apiBase}/report`, { cache: 'no-store' });
     if (res.status === 404) {
-      if (dateEl) dateEl.textContent = 'ISSUE · PENDING';
-      if (statusEl) statusEl.innerHTML = '<span class="edition-dot is-offline"></span>AWAITING FIRST RUN';
+      if (dateEl) dateEl.textContent = 'First edition pending';
+      if (statusEl) statusEl.innerHTML = '<span class="edition-dot is-offline"></span>Waiting for the first run';
       showNotice(
         'First snapshot not collected yet',
         `The API at <code>${esc(state.apiBase)}</code> is online but waiting for its first scheduled CoinGecko and Solana collection run. No placeholder numbers are displayed.`
@@ -763,8 +799,8 @@ async function loadLiveReport() {
     renderReport(report, false);
     populateArchivePicker(report.archivedDates, report.date);
   } catch (err) {
-    if (dateEl) dateEl.textContent = 'ISSUE · OFFLINE';
-    if (statusEl) statusEl.innerHTML = '<span class="edition-dot is-offline"></span>API UNREACHABLE';
+    if (dateEl) dateEl.textContent = 'Report offline';
+    if (statusEl) statusEl.innerHTML = '<span class="edition-dot is-offline"></span>Data source unreachable';
     showNotice(
       'Unable to reach report API',
       `Could not load live data from <code>${esc(state.apiBase)}/report</code> (${esc(err.message)}). No fabricated numbers are displayed.`
@@ -772,5 +808,55 @@ async function loadLiveReport() {
   }
 }
 
+
+const AGE_TEXT = (h) => (h >= 24 * 365 ? `${(h / 8760).toFixed(1)} years` : h < 24 ? `${Math.max(1, Math.round(h))} hour${Math.round(h) === 1 ? '' : 's'}` : `${Math.round(h / 24)} day${Math.round(h / 24) === 1 ? '' : 's'}`);
+function setupLookup() {
+  const form = document.getElementById('lookup-form');
+  const input = document.getElementById('lookup-input');
+  const out = document.getElementById('lookup-result');
+  const btn = document.getElementById('lookup-btn');
+  if (!form || !input || !out) return;
+  const run = async (mint) => {
+    out.hidden = false;
+    out.innerHTML = '<p class="lookup-verdict">Reading pools from CoinGecko…</p>';
+    btn.disabled = true;
+    try {
+      const res = await fetch(`${state.apiBase}/lookup?mint=${encodeURIComponent(mint)}`);
+      const d = await res.json();
+      if (!res.ok) { out.innerHTML = `<p class="lookup-verdict">${esc(d.error || 'Lookup failed.')}</p>`; return; }
+      const label = { alive: 'Still trading', fading: 'Fading', dead: 'Stopped' }[d.status] || d.status;
+      const c = d.comparison;
+      const peer = c && c.outOfRange
+        ? 'It is older than 30 days, past the range Lifespan measures, so there is no same-age group to compare with.'
+        : c && c.survivalPct != null
+        ? `Among tokens about ${esc(c.label)} old in today's edition, ${fmtPct(c.survivalPct)} are still trading${Array.isArray(c.survivalCi95) ? ` (95% range ${c.survivalCi95[0]}–${c.survivalCi95[1]}%)` : ''}.`
+        : 'No comparable age group in today\'s edition.';
+      const verdict = d.status === 'alive'
+        ? `At ${esc(AGE_TEXT(d.ageHours))} old it is still being traded. ${peer}`
+        : d.status === 'fading'
+          ? `At ${esc(AGE_TEXT(d.ageHours))} old trading has thinned out. ${peer}`
+          : `At ${esc(AGE_TEXT(d.ageHours))} old almost nobody trades it any more. ${peer}`;
+      out.innerHTML = `
+        <div class="lookup-name">${esc(d.name)}<small>${esc(d.symbol)}</small><span class="status-tag status-${esc(d.status)}">${esc(label)}</span></div>
+        <p class="lookup-verdict">${verdict}</p>
+        <div class="lookup-facts">
+          <span>${fmtInt(d.txns6h)} trades and ${fmtUsd(d.volume6h)} volume in the last 6 hours</span>
+          <span>Liquidity ${fmtUsd(d.liquidityUsd)} across ${fmtInt(d.poolCount)} pool${d.poolCount === 1 ? '' : 's'}</span>
+          <span>Main pool on ${esc(d.dexName || 'unknown DEX')}</span>
+          <a href="https://www.geckoterminal.com/solana/pools/${encodeURIComponent(d.poolAddress)}" target="_blank" rel="noopener noreferrer">View pool</a>
+        </div>`;
+      try { history.replaceState(null, '', `?mint=${encodeURIComponent(mint)}`); } catch {}
+    } catch (err) {
+      out.innerHTML = `<p class="lookup-verdict">Could not reach the Lifespan data service. Try again in a minute.</p>`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  form.addEventListener('submit', (e) => { e.preventDefault(); const v = input.value.trim(); if (v) run(v); });
+  const pre = new URLSearchParams(location.search).get('mint');
+  if (pre) { input.value = pre; run(pre); }
+}
+
 setupControls();
+setupLookup();
 loadLiveReport();

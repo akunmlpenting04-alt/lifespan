@@ -1,4 +1,4 @@
-import { PUBLIC_SOLANA_RPC, SAMPLING } from './config.js';
+import { FALLBACK_SOLANA_RPC, PUBLIC_SOLANA_RPC, SAMPLING } from './config.js';
 import { round } from './metrics.js';
 
 const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
@@ -132,7 +132,7 @@ export async function fetchMintAuthorities(mints, budget) {
       rpcCalls += 1;
 
       try {
-        const res = await fetch(rpc.url, {
+        const res = await fetch(attempt === 0 ? rpc.url : FALLBACK_SOLANA_RPC, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -151,7 +151,7 @@ export async function fetchMintAuthorities(mints, budget) {
               errors.push('Solana RPC requested a cooldown; remaining reads deferred to the next edition.');
               return { results, rpcCalls, errors, provider: rpc.provider, checkedCount: uniqueMints.length };
             }
-            await sleep(Math.max(retryAfter * 1000 || 0, rpc.delayMs * (attempt + 2)));
+            await sleep(1000);
             continue;
           }
           errors.push(`Solana RPC HTTP ${res.status}: ${text.slice(0, 140)}`);

@@ -461,6 +461,17 @@ export function selectSurvivors(allTokens, limit = SAMPLING.maxSurvivors) {
 /**
  * Selects notable recently Dead tokens in the 24–72h window for the obituary section.
  */
+/** Keeps the first token per name+symbol so copycat launches do not fill a list. */
+function uniqueByName(list) {
+  const seen = new Set();
+  return list.filter((t) => {
+    const k = `${String(t.name || '').toLowerCase()}|${String(t.symbol || '').toLowerCase()}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 export function selectRecentlyDeparted(allTokens, limit = SAMPLING.maxDeparted) {
   const pool = allTokens.filter(
     (t) => t.cohortMinHours >= 24 && t.cohortMaxHours <= 76 && t.status === 'dead'
@@ -479,7 +490,7 @@ export function selectRecentlyDeparted(allTokens, limit = SAMPLING.maxDeparted) 
 
   return {
     totalInWindow: pool.length,
-    items: sorted.slice(0, limit).map((t) => ({
+    items: uniqueByName(sorted).slice(0, limit).map((t) => ({
       name: t.name,
       symbol: t.symbol,
       mint: t.mint,

@@ -4,7 +4,7 @@
 
 Lifespan publishes an hourly edition about activity in new Solana pools. Open the report to see which age groups still trade, how launchpads compare, and what the sampled mint accounts say about token authorities. Built for the **Analytics, Data & Media** track of the Long Tail hackathon (CoinGecko API × Superteam).
 
-[Read the live report](https://lifespan-solana.pages.dev) · [Methodology](https://lifespan-solana.pages.dev/methodology.html) · [Report JSON](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) · [Demo video](https://youtu.be/35DBPZ0EpsU)
+[Read the live report](https://lifespan-solana.pages.dev) · [Methodology](https://lifespan-solana.pages.dev/methodology.html) · [Report JSON](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) · [Demo video](https://youtu.be/7fMtbgsPOak)
 
 **Built from 1 Dec 2026 onward.**
 

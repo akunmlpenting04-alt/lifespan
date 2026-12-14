@@ -1,456 +1,122 @@
-const CARD_W = 1080;
-const CARD_H = 1350;
+// Share card drawn on canvas in the browser. Portrait 1080x1350 or landscape 1200x675 (X/Twitter).
+const COL = { bg: '#090B10', s1: '#11151E', s2: '#181E2B', line: '#232B3B', t1: '#F3F6FA', t2: '#A2B0C4', t3: '#6E7D96', mint: '#14F195', purple: '#9945FF', cg: '#8DC63F', fading: '#F5B73B', dead: '#4C576D' };
+const DISPLAY = '"Schibsted Grotesk", "IBM Plex Sans", sans-serif';
+const TEXT = '"IBM Plex Sans", sans-serif';
+const MONO = '"JetBrains Mono", monospace';
 
-function loadSameOriginImage(src) {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
+function loadImage(src) {
+  return new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => resolve(null); i.src = src; });
 }
-
-function wrapLines(ctx, text, maxWidth, maxLines = 3) {
-  const words = String(text || '').split(/\s+/).filter(Boolean);
-  const lines = [];
-  let line = '';
-
-  for (const word of words) {
-    const candidate = line ? `${line} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      line = candidate;
-    } else {
-      if (line) lines.push(line);
-      line = word;
-      if (lines.length === maxLines) {
-        lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S+$/, '') + '…';
-        return lines;
-      }
-    }
+function wrap(ctx, text, maxW, maxLines) {
+  const words = String(text || '').split(/\s+/); const lines = []; let line = '';
+  for (const w of words) {
+    const t = line ? `${line} ${w}` : w;
+    if (ctx.measureText(t).width <= maxW) line = t; else { lines.push(line); line = w; }
   }
-  if (line && lines.length < maxLines) lines.push(line);
+  if (line) lines.push(line);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] += '…'; }
   return lines;
 }
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 
-function drawFallbackMark(ctx, x, y, size) {
-  const grad = ctx.createLinearGradient(x, y, x + size, y + size);
-  grad.addColorStop(0, '#F0962F');
-  grad.addColorStop(0.5, '#D05A92');
-  grad.addColorStop(1, '#8B3A66');
-  ctx.save();
-  ctx.strokeStyle = grad;
-  ctx.lineWidth = Math.max(4, size * 0.14);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
+function drawCurve(ctx, cohorts, hl, x, y, w, h) {
+  rr(ctx, x, y, w, h, 18); ctx.fillStyle = COL.s1; ctx.fill(); ctx.strokeStyle = COL.line; ctx.lineWidth = 2; ctx.stroke();
+  const pl = x + 56, pr = x + w - 24, pt = y + 52, pb = y + h - 50;
+  ctx.fillStyle = COL.t2; ctx.font = `500 22px ${TEXT}`; ctx.textAlign = 'left';
+  ctx.fillText('Still trading, by age', x + 24, y + 34);
+  if (!cohorts.length) return;
+  const peak = Math.max(20, ...cohorts.map((c) => c.survivalPct || 0));
+  const maxY = Math.ceil(peak / 10) * 10;
+  const yFor = (p) => pb - (Math.min(maxY, Math.max(0, p)) / maxY) * (pb - pt);
+  const step = (pr - pl) / cohorts.length;
+  ctx.strokeStyle = COL.line; ctx.lineWidth = 1.5; ctx.font = `500 16px ${MONO}`; ctx.fillStyle = COL.t3; ctx.textAlign = 'right';
+  for (let i = 0; i <= 2; i += 1) { const v = (maxY * i) / 2, yy = yFor(v); ctx.beginPath(); ctx.moveTo(pl, yy); ctx.lineTo(pr, yy); ctx.stroke(); ctx.fillText(`${Math.round(v)}%`, pl - 10, yy + 6); }
+  const g = ctx.createLinearGradient(pl, 0, pr, 0); g.addColorStop(0, COL.mint); g.addColorStop(1, COL.purple);
   ctx.beginPath();
-  ctx.moveTo(x + size * 0.1, y + size * 0.2);
-  ctx.lineTo(x + size * 0.35, y + size * 0.2);
-  ctx.lineTo(x + size * 0.35, y + size * 0.45);
-  ctx.lineTo(x + size * 0.62, y + size * 0.45);
-  ctx.lineTo(x + size * 0.62, y + size * 0.72);
-  ctx.lineTo(x + size * 0.9, y + size * 0.72);
-  ctx.stroke();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(x + size * 0.48, y + size * 0.45, size * 0.1, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#D05A92';
-  ctx.beginPath();
-  ctx.arc(x + size * 0.48, y + size * 0.45, size * 0.05, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-function drawStepCurve(ctx, cohorts, halfLife, box) {
-  const valid = (cohorts || []).filter((c) => c && c.total > 0 && typeof c.survivalPct === 'number');
-  if (valid.length === 0) {
-    ctx.fillStyle = '#9C95B3';
-    ctx.font = '24px "Instrument Sans", sans-serif';
-    ctx.fillText('No cohort survival data', box.x + 24, box.y + box.h / 2);
-    return;
-  }
-
-  const padL = 62;
-  const padR = 26;
-  const padT = 30;
-  const padB = 56;
-  const plotX = box.x + padL;
-  const plotY = box.y + padT;
-  const plotW = box.w - padL - padR;
-  const plotH = box.h - padT - padB;
-
-  const maxY = Math.max(20, Math.ceil(Math.max(...valid.map((c) => c.survivalPct)) / 10) * 10);
-  const stepW = plotW / valid.length;
-  const yFor = (pct) => plotY + plotH - (Math.min(maxY, Math.max(0, pct)) / maxY) * plotH;
-
-  // Grid lines
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.08)';
-  ctx.lineWidth = 1;
-  ctx.font = '18px "Instrument Sans", sans-serif';
-  ctx.fillStyle = '#9C95B3';
-  ctx.textAlign = 'right';
-  for (let i = 0; i <= 4; i += 1) {
-    const val = (maxY * i) / 4;
-    const y = yFor(val);
-    ctx.beginPath();
-    ctx.moveTo(plotX, y);
-    ctx.lineTo(plotX + plotW, y);
-    ctx.stroke();
-    ctx.fillText(`${Math.round(val)}%`, plotX - 12, y + 6);
-  }
-
-  // Half-life target dashed line
-  if (halfLife?.targetSurvival != null && halfLife.targetSurvival > 0) {
-    const targetPct = halfLife.targetSurvival * 100;
-    const ty = yFor(targetPct);
-    ctx.save();
-    ctx.setLineDash([8, 8]);
-    ctx.strokeStyle = 'rgba(236, 234, 243, 0.42)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(plotX, ty);
-    ctx.lineTo(plotX + plotW, ty);
-    ctx.stroke();
-    ctx.restore();
-    ctx.textAlign = 'right';
-    ctx.fillStyle = 'rgba(236, 234, 243, 0.72)';
-    ctx.font = '16px "Instrument Sans", sans-serif';
-    ctx.fillText(`50% of baseline (${targetPct.toFixed(1)}%)`, plotX + plotW, ty - 10);
-  }
-
-  // Build step coordinates
-  const pts = [];
-  for (let i = 0; i < valid.length; i += 1) {
-    const x0 = plotX + i * stepW;
-    const x1 = x0 + stepW;
-    const y = yFor(valid[i].survivalPct);
-    pts.push({ x0, x1, y, c: valid[i] });
-  }
-
-  // Fill under curve
-  const areaGrad = ctx.createLinearGradient(0, plotY, 0, plotY + plotH);
-  areaGrad.addColorStop(0, 'rgba(240, 150, 47, 0.24)');
-  areaGrad.addColorStop(0.55, 'rgba(208, 90, 146, 0.14)');
-  areaGrad.addColorStop(1, 'rgba(139, 58, 102, 0.02)');
-  ctx.fillStyle = areaGrad;
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x0, plotY + plotH);
-  for (const p of pts) {
-    ctx.lineTo(p.x0, p.y);
-    ctx.lineTo(p.x1, p.y);
-  }
-  ctx.lineTo(pts[pts.length - 1].x1, plotY + plotH);
-  ctx.closePath();
-  ctx.fill();
-
-  // Stroke step curve
-  const strokeGrad = ctx.createLinearGradient(plotX, plotY, plotX + plotW, plotY + plotH);
-  strokeGrad.addColorStop(0, '#F0962F');
-  strokeGrad.addColorStop(0.52, '#D05A92');
-  strokeGrad.addColorStop(1, '#8B3A66');
-  ctx.strokeStyle = strokeGrad;
-  ctx.lineWidth = 6;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(pts[0].x0, pts[0].y);
-  for (const p of pts) {
-    ctx.lineTo(p.x0, p.y);
-    ctx.lineTo(p.x1, p.y);
-  }
-  ctx.stroke();
-
-  // Half-life marker dot
-  if (halfLife?.status === 'crossed' && Array.isArray(halfLife.crossedBetween)) {
-    const [aId, bId] = halfLife.crossedBetween;
-    const idxA = valid.findIndex((c) => c.id === aId);
-    const idxB = valid.findIndex((c) => c.id === bId);
-    if (idxA >= 0 && idxB >= 0) {
-      const mA = valid[idxA].midpointHours;
-      const mB = valid[idxB].midpointHours;
-      const frac = mB > mA ? (halfLife.hours - mA) / (mB - mA) : 0;
-      const xA = plotX + (idxA + 0.5) * stepW;
-      const xB = plotX + (idxB + 0.5) * stepW;
-      const dotX = xA + frac * (xB - xA);
-      const dotY = yFor(halfLife.targetSurvival * 100);
-
-      ctx.fillStyle = 'rgba(208, 90, 146, 0.25)';
-      ctx.beginPath();
-      ctx.arc(dotX, dotY, 22, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
-      ctx.arc(dotX, dotY, 12, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#D05A92';
-      ctx.beginPath();
-      ctx.arc(dotX, dotY, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // X labels (show alternating labels on tight widths so never colliding)
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#B9B2CC';
-  ctx.font = '17px "Instrument Sans", sans-serif';
-  for (let i = 0; i < pts.length; i += 1) {
-    if (pts.length > 7 && i % 2 === 1 && i !== pts.length - 1) continue;
-    ctx.fillText(pts[i].c.label, (pts[i].x0 + pts[i].x1) / 2, plotY + plotH + 30);
+  cohorts.forEach((c, i) => { const x0 = pl + i * step, yy = yFor(c.survivalPct || 0); if (i) ctx.lineTo(x0, yy); else ctx.moveTo(x0, yy); ctx.lineTo(x0 + step, yy); });
+  ctx.strokeStyle = g; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.fillStyle = COL.t2; ctx.font = `500 16px ${MONO}`;
+  cohorts.forEach((c, i) => { if (i % 2 === 0 || i === cohorts.length - 1) ctx.fillText(c.label, pl + i * step + step / 2, pb + 30); });
+  if (hl?.targetSurvival > 0) {
+    const ty = yFor(hl.targetSurvival * 100);
+    ctx.setLineDash([8, 8]); ctx.strokeStyle = COL.t3; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(pl, ty); ctx.lineTo(pr, ty); ctx.stroke(); ctx.setLineDash([]);
   }
 }
 
-export async function renderShareCard(canvas, report) {
+export async function renderShareCard(canvas, report, size = 'portrait') {
+  const land = size === 'landscape';
+  const W = land ? 1200 : 1080, H = land ? 675 : 1350;
+  canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
-  canvas.width = CARD_W;
-  canvas.height = CARD_H;
+  try { await document.fonts?.ready; } catch {}
+  const cohorts = (report.cohorts || []).filter((c) => c && c.total > 0);
+  const hl = report.halfLife || {};
+  const s = report.summary || {};
+  const P = land ? 52 : 64;
 
-  // Background
-  ctx.fillStyle = '#1E1830';
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+  const glow = ctx.createRadialGradient(W * 0.85, 0, 0, W * 0.85, 0, W * 0.7);
+  glow.addColorStop(0, 'rgba(153,69,255,0.18)'); glow.addColorStop(1, 'rgba(153,69,255,0)');
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+  const stripe = ctx.createLinearGradient(0, 0, W, 0); stripe.addColorStop(0, COL.purple); stripe.addColorStop(1, COL.mint);
+  ctx.fillStyle = stripe; ctx.fillRect(0, 0, W, 6);
 
-  const glowTop = ctx.createRadialGradient(180, 80, 20, 180, 80, 560);
-  glowTop.addColorStop(0, 'rgba(240, 150, 47, 0.14)');
-  glowTop.addColorStop(1, 'rgba(30, 24, 48, 0)');
-  ctx.fillStyle = glowTop;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  const mark = await loadImage('assets/lifespan-mark.png');
+  if (mark) ctx.drawImage(mark, P, P - 8, 52, 52);
+  ctx.fillStyle = COL.t1; ctx.font = `800 36px ${DISPLAY}`; ctx.textAlign = 'left';
+  ctx.fillText('Lifespan', P + 66, P + 30);
+  ctx.fillStyle = COL.t3; ctx.font = `500 20px ${MONO}`; ctx.textAlign = 'right';
+  ctx.fillText(`${report.date || ''} · ${(report.generatedAt || '').slice(11, 16)} UTC`, W - P, P + 26);
 
-  const glowBot = ctx.createRadialGradient(920, 1180, 40, 920, 1180, 620);
-  glowBot.addColorStop(0, 'rgba(139, 58, 102, 0.16)');
-  glowBot.addColorStop(1, 'rgba(30, 24, 48, 0)');
-  ctx.fillStyle = glowBot;
-  ctx.fillRect(0, 0, CARD_W, CARD_H);
+  const head = hl.status === 'crossed' ? `Half of today's new Solana tokens stop trading within ${hl.display}.` : 'How long does a new Solana token live?';
+  ctx.textAlign = 'left'; ctx.fillStyle = COL.t1; ctx.font = `800 ${land ? 50 : 66}px ${DISPLAY}`;
+  const lines = wrap(ctx, head, land ? W * 0.56 : W - P * 2, 3);
+  let y = land ? P + 110 : P + 140;
+  lines.forEach((l) => { ctx.fillText(l, P, y); y += land ? 58 : 76; });
 
-  const padX = 72;
-
-  // Top hairline bar
-  ctx.fillStyle = '#B9B2CC';
-  ctx.font = '20px "Instrument Sans", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`Edition of ${report.date || 'today'}`, padX, 74);
-  ctx.textAlign = 'right';
-  ctx.fillText('Solana token survival report', CARD_W - padX, 74);
-
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.16)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(padX, 94);
-  ctx.lineTo(CARD_W - padX, 94);
-  ctx.stroke();
-
-  // Brand mark (same-origin asset so canvas is never tainted)
-  const mark = await loadSameOriginImage('assets/lifespan-mark.png');
-  if (mark) {
-    ctx.drawImage(mark, padX, 118, 60, 60);
-  } else {
-    drawFallbackMark(ctx, padX, 118, 60);
-  }
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#ECEAF3';
-  ctx.font = '600 42px "Bricolage Grotesque", sans-serif';
-  ctx.fillText('Lifespan', padX + 76, 158);
-  ctx.fillStyle = '#B9B2CC';
-  ctx.font = '22px "Bricolage Grotesque", sans-serif';
-  ctx.fillText('How long does a Solana token live?', padX + 76, 188);
-
-  // Double rule
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.28)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(padX, 212);
-  ctx.lineTo(CARD_W - padX, 212);
-  ctx.stroke();
-  ctx.lineWidth = 1;
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.12)';
-  ctx.beginPath();
-  ctx.moveTo(padX, 219);
-  ctx.lineTo(CARD_W - padX, 219);
-  ctx.stroke();
-
-  // Headline
-  ctx.fillStyle = '#ECEAF3';
-  ctx.font = '500 54px "Bricolage Grotesque", sans-serif';
-  const headline = report.summary?.headline || 'Daily Solana token survival report.';
-  const lines = wrapLines(ctx, headline, CARD_W - padX * 2, 3);
-  let y = 294;
-  for (const line of lines) {
-    ctx.fillText(line, padX, y);
-    y += 64;
-  }
-
-  // Hero stat pills
-  y += 22;
-  const kpiBoxH = 128;
-  ctx.fillStyle = '#2A2240';
-  ctx.fillRect(padX, y, CARD_W - padX * 2, kpiBoxH);
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.14)';
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(padX, y, CARD_W - padX * 2, kpiBoxH);
-
-  const halfLifeText = report.halfLife?.display || 'no data';
-  const overallText =
-    report.summary?.overallSurvivalPct != null ? `${report.summary.overallSurvivalPct}%` : 'no data';
-  const sampleText =
-    report.summary?.totalTokens != null ? report.summary.totalTokens.toLocaleString('en-US') : '—';
-
-  const cols = [
-    { label: 'Half-life', value: halfLifeText, accent: true },
-    { label: 'Overall still trading', value: overallText, accent: false },
-    { label: 'Tokens sampled', value: sampleText, accent: false },
+  const a = report.authority || {}; const rv = a.revoked?.total || 0, ac = a.active?.total || 0;
+  const stats = [
+    ['Half-life', hl.display || '—', COL.mint],
+    ['Still trading', s.overallSurvivalPct != null ? `${s.overallSurvivalPct.toFixed(1)}%` : '—', COL.t1],
+    ['Mint revoked', rv + ac ? `${Math.round((rv / (rv + ac)) * 100)}%` : '—', COL.t1],
+    ['Tokens', s.totalTokens != null ? s.totalTokens.toLocaleString('en-US') : '—', COL.t1],
   ];
-  const colW = (CARD_W - padX * 2) / 3;
-  cols.forEach((col, i) => {
-    const cx = padX + i * colW + 26;
-    if (i > 0) {
-      ctx.strokeStyle = 'rgba(236, 234, 243, 0.12)';
-      ctx.beginPath();
-      ctx.moveTo(padX + i * colW, y + 18);
-      ctx.lineTo(padX + i * colW, y + kpiBoxH - 18);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#B9B2CC';
-    ctx.font = '18px "Instrument Sans", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(col.label, cx, y + 40);
-
-    if (col.accent) {
-      const g = ctx.createLinearGradient(cx, y, cx + 220, y);
-      g.addColorStop(0, '#F0962F');
-      g.addColorStop(0.55, '#D05A92');
-      g.addColorStop(1, '#8B3A66');
-      ctx.fillStyle = g;
-    } else {
-      ctx.fillStyle = '#ECEAF3';
-    }
-    ctx.font = '600 40px "Bricolage Grotesque", sans-serif';
-    ctx.fillText(col.value, cx, y + 96);
-  });
-
-  // Survival curve box
-  y += kpiBoxH + 30;
-  const chartBox = { x: padX, y, w: CARD_W - padX * 2, h: 350 };
-  ctx.fillStyle = '#2A2240';
-  ctx.fillRect(chartBox.x, chartBox.y, chartBox.w, chartBox.h);
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.12)';
-  ctx.strokeRect(chartBox.x, chartBox.y, chartBox.w, chartBox.h);
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#B9B2CC';
-  ctx.font = '18px "Instrument Sans", sans-serif';
-  ctx.fillText('Share still trading, 1 hour to 30 days', chartBox.x + 22, chartBox.y + 30);
-  drawStepCurve(ctx, report.cohorts, report.halfLife, {
-    x: chartBox.x,
-    y: chartBox.y + 24,
-    w: chartBox.w,
-    h: chartBox.h - 24,
-  });
-
-  // Bottom 2-col summary: Launchpads + Authority
-  y += chartBox.h + 34;
-  const halfW = (CARD_W - padX * 2 - 28) / 2;
-
-  // Left: top launchpads
-  ctx.fillStyle = '#F0962F';
-  ctx.font = '18px "Instrument Sans", sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('Launchpads', padX, y);
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.14)';
-  ctx.beginPath();
-  ctx.moveTo(padX, y + 12);
-  ctx.lineTo(padX + halfW, y + 12);
-  ctx.stroke();
-
-  const dexRows = (report.dexTable || []).slice(0, 4);
-  if (dexRows.length === 0) {
-    ctx.fillStyle = '#9C95B3';
-    ctx.font = '20px "Instrument Sans", sans-serif';
-    ctx.fillText('No launchpad data', padX, y + 54);
+  if (land) {
+    const sx = W * 0.62, sw = W - sx - P;
+    stats.forEach(([k, v, c], i) => {
+      const yy = P + 70 + i * 104;
+      rr(ctx, sx, yy, sw, 90, 14); ctx.fillStyle = COL.s1; ctx.fill(); ctx.strokeStyle = COL.line; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = COL.t3; ctx.font = `500 19px ${TEXT}`; ctx.fillText(k, sx + 20, yy + 32);
+      ctx.fillStyle = c; ctx.font = `600 34px ${MONO}`; ctx.fillText(v, sx + 20, yy + 72);
+    });
+    drawCurve(ctx, cohorts, hl, P, y + 10, W * 0.56, H - (y + 10) - 82);
   } else {
-    dexRows.forEach((d, idx) => {
-      const ry = y + 48 + idx * 42;
+    const gw = (W - P * 2 - 36) / 4;
+    stats.forEach(([k, v, c], i) => {
+      const xx = P + i * (gw + 12), yy = y + 10;
+      rr(ctx, xx, yy, gw, 120, 16); ctx.fillStyle = COL.s1; ctx.fill(); ctx.strokeStyle = COL.line; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = COL.t3; ctx.font = `500 20px ${TEXT}`; ctx.fillText(k, xx + 18, yy + 38);
+      ctx.fillStyle = c; ctx.font = `600 ${v.length > 8 ? 28 : 36}px ${MONO}`; ctx.fillText(v, xx + 18, yy + 92);
+    });
+    const cy = y + 160;
+    drawCurve(ctx, cohorts, hl, P, cy, W - P * 2, 420);
+    const dex = (report.dexTable || []).filter((d) => !d.smallSample).slice(0, 3);
+    let ty = cy + 470;
+    ctx.fillStyle = COL.t2; ctx.font = `500 22px ${TEXT}`; ctx.fillText('Launchpads', P, ty); ty += 18;
+    dex.forEach((d) => {
+      ty += 50;
+      ctx.fillStyle = COL.t1; ctx.font = `600 26px ${TEXT}`; ctx.textAlign = 'left'; ctx.fillText(d.dexName, P, ty);
+      ctx.fillStyle = COL.mint; ctx.font = `600 26px ${MONO}`; ctx.textAlign = 'right';
+      ctx.fillText(`${(d.overallSurvivalPct ?? 0).toFixed(1)}% trading · ${d.halfLife?.hours != null ? `${d.halfLife.hours.toFixed(1)}h half-life` : 'n/a'}`, W - P, ty);
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#ECEAF3';
-      ctx.font = '500 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-      const label = d.smallSample ? `${d.dexName} *` : d.dexName;
-      ctx.fillText(label.slice(0, 18), padX, ry);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#F0962F';
-      ctx.font = '20px "Instrument Sans", sans-serif';
-      const val = d.smallSample
-        ? `n=${d.total}`
-        : `${d.overallSurvivalPct ?? '—'}% · ${d.halfLife?.display || '—'}`;
-      ctx.fillText(val, padX + halfW, ry);
     });
   }
 
-  // Right: Authority comparison
-  const rx = padX + halfW + 28;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#F0962F';
-  ctx.font = '18px "Instrument Sans", sans-serif';
-  ctx.fillText('MINT AUTHORITY (ON-CHAIN)', rx, y);
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.14)';
-  ctx.beginPath();
-  ctx.moveTo(rx, y + 12);
-  ctx.lineTo(rx + halfW, y + 12);
-  ctx.stroke();
-
-  const auth = report.authority;
-  if (!auth || auth.resolvedCount === 0) {
-    ctx.fillStyle = '#9C95B3';
-    ctx.font = '20px "Instrument Sans", sans-serif';
-    ctx.fillText('No on-chain sample', rx, y + 54);
-  } else {
-    const revPct = auth.revoked?.survivalPct ?? 0;
-    const actPct = auth.active?.survivalPct ?? 0;
-    const barMax = Math.max(20, revPct, actPct);
-
-    ctx.fillStyle = '#ECEAF3';
-    ctx.font = '20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText(`Revoked (n=${auth.revoked?.total ?? 0})`, rx, y + 48);
-    ctx.textAlign = 'right';
-    ctx.font = '20px "Instrument Sans", sans-serif';
-    ctx.fillText(auth.revoked?.survivalPct != null ? `${revPct}%` : 'no data', rx + halfW, y + 48);
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(rx, y + 58, halfW, 20);
-    const revGrad = ctx.createLinearGradient(rx, 0, rx + halfW, 0);
-    revGrad.addColorStop(0, '#F0962F');
-    revGrad.addColorStop(1, '#D05A92');
-    ctx.fillStyle = revGrad;
-    ctx.fillRect(rx, y + 58, (revPct / barMax) * halfW, 20);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#ECEAF3';
-    ctx.font = '20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    ctx.fillText(`Still active (n=${auth.active?.total ?? 0})`, rx, y + 116);
-    ctx.textAlign = 'right';
-    ctx.font = '20px "Instrument Sans", sans-serif';
-    ctx.fillText(auth.active?.survivalPct != null ? `${actPct}%` : 'no data', rx + halfW, y + 116);
-    ctx.fillStyle = 'rgba(255,255,255,0.08)';
-    ctx.fillRect(rx, y + 126, halfW, 20);
-    ctx.fillStyle = '#8B3A66';
-    ctx.fillRect(rx, y + 126, (actPct / barMax) * halfW, 20);
-  }
-
-  // Footer attribution (mandatory per SPEC.md)
-  ctx.strokeStyle = 'rgba(236, 234, 243, 0.22)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(padX, CARD_H - 112);
-  ctx.lineTo(CARD_W - padX, CARD_H - 112);
-  ctx.stroke();
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#F0962F';
-  ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-  ctx.fillText('Data provided by CoinGecko', padX, CARD_H - 68);
-  ctx.fillStyle = '#9C95B3';
-  ctx.font = '18px "Instrument Sans", sans-serif';
-  ctx.fillText('https://www.coingecko.com · Snapshot sample', padX, CARD_H - 38);
-
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#ECEAF3';
-  ctx.font = '19px "Instrument Sans", sans-serif';
-  ctx.fillText('lifespan-solana.pages.dev', CARD_W - padX, CARD_H - 54);
+  ctx.fillStyle = COL.line; ctx.fillRect(P, H - (land ? 62 : 84), W - P * 2, 2);
+  ctx.font = `500 ${land ? 19 : 22}px ${TEXT}`; ctx.textAlign = 'left';
+  ctx.fillStyle = COL.t3; ctx.fillText('Data provided by ', P, H - (land ? 28 : 40));
+  const w0 = ctx.measureText('Data provided by ').width;
+  ctx.fillStyle = COL.cg; ctx.font = `600 ${land ? 19 : 22}px ${TEXT}`; ctx.fillText('CoinGecko', P + w0, H - (land ? 28 : 40));
+  ctx.fillStyle = COL.t2; ctx.font = `500 ${land ? 19 : 22}px ${MONO}`; ctx.textAlign = 'right';
+  ctx.fillText('lifespan-solana.pages.dev', W - P, H - (land ? 28 : 40));
 }

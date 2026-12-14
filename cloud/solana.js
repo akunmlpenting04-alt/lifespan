@@ -8,8 +8,11 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function resolveSolanaRpc() {
-  return { url: PUBLIC_SOLANA_RPC, provider: 'publicnode-solana-mainnet', delayMs: 3500 };
+export function resolveSolanaRpc(env) {
+  if (env && env.HELIUS_KEY) {
+    return { url: `https://mainnet.helius-rpc.com/?api-key=${env.HELIUS_KEY}`, fallback: PUBLIC_SOLANA_RPC, provider: 'helius', delayMs: 300 };
+  }
+  return { url: PUBLIC_SOLANA_RPC, fallback: FALLBACK_SOLANA_RPC, provider: 'solana-mainnet-public', delayMs: 3500 };
 }
 
 /**
@@ -109,8 +112,8 @@ export function parseMintAccountInfo(accountInfo) {
  * Fetches on-chain mint/freeze authorities via batched getMultipleAccounts (jsonParsed).
  * Keeps subrequest usage low (10 mints per public RPC request).
  */
-export async function fetchMintAuthorities(mints, budget) {
-  const rpc = resolveSolanaRpc();
+export async function fetchMintAuthorities(mints, budget, env) {
+  const rpc = resolveSolanaRpc(env);
   const results = new Map();
   const errors = [];
   let rpcCalls = 0;
@@ -132,7 +135,7 @@ export async function fetchMintAuthorities(mints, budget) {
       rpcCalls += 1;
 
       try {
-        const res = await fetch(attempt === 0 ? rpc.url : FALLBACK_SOLANA_RPC, {
+        const res = await fetch(attempt === 0 ? rpc.url : rpc.fallback, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

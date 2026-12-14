@@ -8,38 +8,37 @@
       name="description"
       content="Exact formulas, age cohorts, Alive/Fading/Dead thresholds, Solana RPC verification method, and honest limitations behind Lifespan."
     />
-    <meta name="theme-color" content="#ECEAF3" />
+    <meta name="theme-color" content="#090B10" />
     <link rel="icon" type="image/png" href="assets/lifespan-icon-512.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Instrument+Sans:wght@400;500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Schibsted+Grotesk:wght@600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header class="masthead">
-      <div class="wrap masthead-inner">
+    <header class="topbar">
+      <div class="wrap topbar-inner">
         <a href="index.html" class="brand" aria-label="Lifespan home">
-          <img src="assets/lifespan-mark.png" alt="Lifespan survival curve mark" class="brand-mark" width="40" height="40" />
-          <span class="brand-text">
-            <span class="brand-name">Lifespan</span>
-            <span class="brand-tagline">How long does a Solana token live?</span>
-          </span>
+          <img src="assets/lifespan-mark.png" alt="" class="brand-mark" width="30" height="30" />
+          <span class="brand-name">Lifespan</span>
+          <span class="brand-chip">Solana</span>
         </a>
-        <nav class="nav" aria-label="Primary navigation">
-          <a href="index.html" class="nav-link">Today's report</a>
+        <nav class="nav" aria-label="Pages">
+          <a href="index.html" class="nav-link">Report</a>
           <a href="methodology.html" class="nav-link is-active">Methodology</a>
         </nav>
+        <div class="topbar-right"><a href="index.html" class="btn btn-mint">Open the report</a></div>
       </div>
+      <div class="sol-stripe" aria-hidden="true"></div>
     </header>
 
     <main class="wrap">
       <section class="hero hero-plain">
         <p class="kicker">
-          <span class="kicker-rule" aria-hidden="true"></span>
-          Transparent Definitions
+          Methodology
         </p>
         <h1 class="hero-headline">How Lifespan measures token mortality.</h1>
         <p class="hero-deck">
@@ -80,7 +79,7 @@
             <thead>
               <tr>
                 <th>Status</th>
-                <th>Rule (24h window)</th>
+                <th>Rule (last 6 hours of trading)</th>
               </tr>
             </thead>
             <tbody id="meth-thresholds-body"></tbody>
@@ -106,7 +105,7 @@
         <h2>5. Age Cohorts &amp; Sampling</h2>
         <p>
           Each hourly Worker run samples up to <span id="meth-pages">3</span> pages
-          (<span id="meth-pools-per-cohort">60</span> pools) per cohort across 10 age windows:
+          (<span id="meth-pools-per-cohort">60</span> pools) per age point across 11 narrow age windows:
         </p>
         <div class="table-scroll">
           <table class="life-table" aria-label="Age cohort definitions">
@@ -143,7 +142,7 @@
         </p>
 
         <p style="margin-top: 28px;">
-          <a href="index.html" class="nav-link">← Back to Today's report</a>
+          <a href="index.html" class="btn btn-ghost">Back to the report</a>
         </p>
       </section>
     </main>
@@ -151,10 +150,10 @@
     <footer class="site-footer">
       <div class="wrap footer-inner">
         <div class="attribution">
-          Data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>
-          · On-chain mint checks via Solana RPC.
+          <img src="assets/lifespan-mark.png" alt="" width="22" height="22" />
+          <span>Data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>. On-chain checks via Solana RPC.</span>
         </div>
-        <div>Snapshot sample only — not financial advice.</div>
+        <div class="footer-links"><a href="https://github.com/akunmlpenting04-alt/lifespan" target="_blank" rel="noopener noreferrer">Source code</a><span>A sample, not every token. Not financial advice.</span></div>
       </div>
     </footer>
 

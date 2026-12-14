@@ -3,8 +3,10 @@ import {
   CACHE_CONTROL_PUBLIC,
   COHORTS,
   COINGECKO_BASE,
+  FALLBACK_SOLANA_RPC,
   KV_KEYS,
   NETWORK,
+  PUBLIC_SOLANA_RPC,
   SAMPLING,
   THRESHOLDS,
 } from './config.js';
@@ -26,6 +28,7 @@ import {
 import {
   computeAuthorityComparison,
   fetchMintAuthorities,
+  parseMintAccountInfo,
   selectAuthoritySample,
   resolveSolanaRpc,
 } from './solana.js';
@@ -259,7 +262,8 @@ export async function runCollection(env, options = {}) {
   const authoritySample = selectAuthoritySample(tokensByCohort, SAMPLING.solanaSamplePerCohort);
   const authorityFetch = await fetchMintAuthorities(
     authoritySample.map((t) => t.mint),
-    fetchBudget
+    fetchBudget,
+    env
   );
   if (authorityFetch.errors.length > 0) {
     errors.push(...authorityFetch.errors);
@@ -390,7 +394,7 @@ export default {
           endpoints: ['/report', '/days', '/day/YYYY-MM-DD', '/lookup?mint='],
           configured: {
             cgKey: Boolean(env.CG_KEY),
-            solanaRpc: resolveSolanaRpc().provider,
+            solanaRpc: resolveSolanaRpc(env).provider,
             kv: Boolean(env.LIFESPAN_KV),
           },
           attribution: 'Data provided by CoinGecko (https://www.coingecko.com)',
@@ -421,6 +425,18 @@ export default {
         const agg = { txns6h: sum('txns6h'), volume6h: sum('volume6h') };
         const status = classifyToken(agg);
         const ageHours = Math.max(...own.map((t) => t.ageHours || 0));
+        let authority = null;
+        const rpcCfg = resolveSolanaRpc(env);
+        for (const rpcUrl of [rpcCfg.url, rpcCfg.fallback]) {
+          try {
+            const r = await fetch(rpcUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [mint, { encoding: 'jsonParsed', commitment: 'confirmed' }] }) });
+            if (!r.ok) continue;
+            const j = await r.json();
+            const info = parseMintAccountInfo(j?.result?.value);
+            if (info.found) { authority = { mintAuthorityRevoked: info.mintAuthorityRevoked, freezeAuthorityRevoked: info.freezeAuthorityRevoked, tokenProgram: info.program }; }
+            break;
+          } catch { /* try next RPC */ }
+        }
         let comparison = null;
         const latest = env.LIFESPAN_KV ? await env.LIFESPAN_KV.get(KV_KEYS.latest, { type: 'json' }) : null;
         if (ageHours > 1000) {
@@ -445,6 +461,7 @@ export default {
           volume6h: Math.round(agg.volume6h),
           liquidityUsd: Math.round(sum('liquidityUsd')),
           comparison,
+          authority,
           attribution: 'Data provided by CoinGecko (https://www.coingecko.com)',
         }, 200, 'public, max-age=120');
       } catch (err) {

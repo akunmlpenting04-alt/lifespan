@@ -8,7 +8,7 @@ import {
 } from './solana.js';
 
 test('uses the public keyless Solana mainnet endpoint', () => {
-  assert.equal(resolveSolanaRpc().url, 'https://solana-rpc.publicnode.com');
+  assert.equal(resolveSolanaRpc().url, 'https://api.mainnet-beta.solana.com');
 });
 
 test('parseMintAccountInfo handles revoked, active, Token-2022, and missing accounts', () => {

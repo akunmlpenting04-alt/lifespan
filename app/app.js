@@ -178,7 +178,7 @@ function renderSurvivalCurve(report) {
     const targetText =
       hl?.targetSurvival != null ? `${(hl.targetSurvival * 100).toFixed(1)}%` : '—';
     if (note) {
-      note.textContent = `Percentage of unique sampled tokens meeting Alive thresholds per cohort. First cohort (${cohorts[0].label}) baseline: ${baseText}; half-life target (50% of baseline): ${targetText}.`;
+      note.textContent = `Share of sampled tokens still trading (Alive: traded in the last 6 hours) at each age. First point (${cohorts[0].label}) baseline: ${baseText}; half-life target (50% of baseline): ${targetText}.`;
     }
 
     const peakPct = Math.max(...cohorts.map((c) => Number(c.survivalPct || 0)));
@@ -345,7 +345,9 @@ function renderAuthorityPanel(report) {
   const actPct = act.survivalPct ?? 0;
   const maxBar = Math.max(20, revPct, actPct);
 
-  let verdict = !rev.total || !act.total ? 'This sample contains only one mint-authority group. A survival gap cannot be measured.' : 'Compare the observed survival rates below.';
+  let verdict = 'Compare the observed survival rates below.';
+  if (rev.total && !act.total) verdict = `All ${rev.total} sampled mints already have mint authority revoked. On today's Solana launchpads revoking it is the default, so it cannot tell a survivor from a dead token.`;
+  else if (act.total && !rev.total) verdict = `All ${act.total} sampled mints still have an active mint authority, so no survival gap can be measured.`;
   if (auth.deltaPctPoints !== null && auth.deltaPctPoints !== undefined) {
     if (auth.deltaPctPoints > 0) {
       verdict = `Tokens with revoked mint authority survive ${auth.deltaPctPoints.toFixed(1)} percentage points higher in this sample.`;
@@ -571,7 +573,7 @@ function renderReport(report, isArchive = false) {
         : 'Daily Solana token survival report.');
   }
   if (deck) {
-    deck.textContent = `Measured from ${fmtInt(sampleCount)} unique Solana tokens (${fmtInt(scannedCount)} pools scanned) across 10 age cohorts. Age is measured from pool creation. Each group is a separate sample.`;
+    deck.textContent = `Measured from ${fmtInt(sampleCount)} unique Solana tokens (${fmtInt(scannedCount)} pools scanned) across ${fmtInt((report.cohorts || []).length)} age points. Age is measured from pool creation. Each group is a separate sample.`;
   }
 
   document.getElementById('kpi-halflife').textContent = hlDisplay;
@@ -590,8 +592,10 @@ function renderReport(report, isArchive = false) {
       : 'Alive / all sampled tokens';
 
   const delta = report.authority?.deltaPctPoints;
+  const ra = report.authority || {};
+  const revN = ra.revoked?.total || 0, actN = ra.active?.total || 0;
   document.getElementById('kpi-auth-delta').textContent =
-    delta != null ? `${delta > 0 ? '+' : ''}${delta.toFixed(1)} pp` : 'no data';
+    delta != null ? `${delta > 0 ? '+' : ''}${delta.toFixed(1)} pp` : (revN + actN > 0 ? `${Math.round((revN / (revN + actN)) * 100)}% revoked` : 'no data');
   document.getElementById('kpi-auth-delta-sub').textContent =
     report.authority?.resolvedCount != null
       ? `On-chain sample n=${report.authority.resolvedCount}`

@@ -1,0 +1,13 @@
+name = "lifespan-api"
+main = "worker.js"
+compatibility_date = "2025-10-01"
+
+[triggers]
+crons = ["0 * * * *"]
+
+[[kv_namespaces]]
+binding = "LIFESPAN_KV"
+id = "47509abafc9e43fd986ec289fb2a8c2f"
+
+# Do NOT put secrets here. Set them via:
+#   npx wrangler secret put CG_KEY

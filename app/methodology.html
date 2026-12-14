@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Methodology — Lifespan</title>
+    <meta
+      name="description"
+      content="Exact formulas, age cohorts, Alive/Fading/Dead thresholds, Solana RPC verification method, and honest limitations behind Lifespan."
+    />
+    <meta name="theme-color" content="#08080B" />
+    <link rel="icon" type="image/png" href="assets/lifespan-icon-512.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="edition-bar">
+      <div class="wrap edition-bar-inner">
+        <span>METHODOLOGY &amp; DISCLOSURE</span>
+        <span>SOLANA ACTUARIAL REPORT</span>
+        <span id="meth-source-status">SYNCED WITH CONFIG</span>
+      </div>
+    </div>
+
+    <header class="masthead">
+      <div class="wrap masthead-inner">
+        <a href="index.html" class="brand" aria-label="Lifespan home">
+          <img src="assets/lifespan-mark.png" alt="Lifespan survival curve mark" class="brand-mark" width="40" height="40" />
+          <span class="brand-text">
+            <span class="brand-name">Lifespan</span>
+            <span class="brand-tagline">How long does a Solana token live?</span>
+          </span>
+        </a>
+        <nav class="nav" aria-label="Primary navigation">
+          <a href="index.html" class="nav-link">Today's Report</a>
+          <a href="methodology.html" class="nav-link is-active">Methodology</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero">
+        <p class="kicker">
+          <span class="kicker-rule" aria-hidden="true"></span>
+          Transparent Definitions
+        </p>
+        <h1 class="hero-headline">How Lifespan measures token mortality.</h1>
+        <p class="hero-deck">
+          Every threshold, sampling window, formula, and limitation behind the daily report — pulled directly from the same configuration file that powers our Cloudflare Worker.
+        </p>
+      </section>
+
+      <section class="section prose">
+        <h2>1. Data Sources</h2>
+        <p>
+          Primary market and pool data comes from the CoinGecko Onchain API endpoint
+          <code>GET /api/v3/onchain/pools/megafilter</code> with parameters
+          <code>networks=solana</code>, <code>pool_created_hour_min</code>,
+          <code>pool_created_hour_max</code>, <code>sort=pool_created_at_desc</code>,
+          <code>page</code> (20 pools per page), and <code>include=base_token,dex</code>.
+        </p>
+        <p>
+          For the <em>Recently departed</em> obituary column, up to <span id="meth-ohlcv-count">6</span>
+          notable pools are enriched using
+          <code>GET /api/v3/onchain/networks/solana/pools/{address}/ohlcv/hour</code>
+          to compute peak hourly volume and approximate hours since the last active trade candle.
+          CoinGecko skips empty zero-volume candles, so the latest candle timestamp indicates the most recent active hour.
+        </p>
+
+        <h2>2. Deduplication</h2>
+        <p>
+          A single Solana token can trade across multiple liquidity pools. Lifespan deduplicates globally
+          by base token mint address so each token appears once, keeping the pool with the highest USD liquidity
+          (<code>reserve_in_usd</code>), breaking ties by 24h volume and then 24h transaction count.
+        </p>
+
+        <h2>3. Alive, Fading &amp; Dead Thresholds</h2>
+        <p>
+          Pool age starts when trading opens in the selected pool. Each cohort contains a different sample of mints. An individual token may have traded elsewhere earlier. Rows missing required volume, liquidity, transaction counts or creation time are excluded. The classification thresholds are stored in <code>cloud/config.js</code> and published verbatim below:
+        </p>
+        <div class="table-scroll">
+          <table class="life-table" aria-label="Classification thresholds">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Rule (24h window)</th>
+              </tr>
+            </thead>
+            <tbody id="meth-thresholds-body"></tbody>
+          </table>
+        </div>
+
+        <h2>4. Formulas</h2>
+        <div class="formula-box">
+          Survival(cohort) = Alive ÷ (Alive + Fading + Dead)
+        </div>
+        <p id="meth-halflife-def"></p>
+        <p>A zero or missing first-cohort rate leaves half-life undefined. An open-ended estimate also requires data in the oldest cohort.</p>
+        <div class="formula-box">
+          t = (S_prev − 0.5 × S_baseline) ÷ (S_prev − S_curr)<br />
+          Half-life (hours) = midpoint_prev + t × (midpoint_curr − midpoint_prev)
+        </div>
+        <p>
+          Launchpad / DEX life tables compute per-DEX survival using the exact same rules. Any DEX with fewer than
+          <strong id="meth-min-dex">30</strong> unique sampled tokens is explicitly flagged as
+          <code>small sample</code> and excluded from half-life ranking.
+        </p>
+
+        <h2>5. Age Cohorts &amp; Sampling</h2>
+        <p>
+          Each hourly Worker run samples up to <span id="meth-pages">3</span> pages
+          (<span id="meth-pools-per-cohort">60</span> pools) per cohort across 10 age windows:
+        </p>
+        <div class="table-scroll">
+          <table class="life-table" aria-label="Age cohort definitions">
+            <thead>
+              <tr>
+                <th>Cohort</th>
+                <th class="num">Min age (h)</th>
+                <th class="num">Max age (h)</th>
+                <th class="num">Midpoint (h)</th>
+              </tr>
+            </thead>
+            <tbody id="meth-cohorts-body"></tbody>
+          </table>
+        </div>
+
+        <h2>6. How Solana Is Used (On-Chain Authority Check)</h2>
+        <p>
+          The Worker reads up to <span id="meth-sol-sample">1</span> mint per age group, selected from the middle of its deduplicated list. It queries public Solana mainnet through PublicNode using
+          Solana RPC <code>getMultipleAccounts</code> with <code>encoding: "jsonParsed"</code> (compatible with both
+          legacy SPL Token and Token-2022 mints). It reads <code>mintAuthority</code> and <code>freezeAuthority</code>
+          directly on-chain. A <code>null</code> authority means it has been revoked. Unresolved accounts are excluded from both groups.
+        </p>
+        <p>
+          Lifespan then compares survival rates between tokens whose mint authority is revoked versus still active,
+          and also tracks freeze authority and token program counts. These figures report observed correlation,
+          not causation.
+        </p>
+
+        <h2>7. Honest Limitations</h2>
+        <ul id="meth-limitations-list"></ul>
+        <p>
+          If an API fetch fails or no data has been collected yet, Lifespan shows <em>"no data"</em> rather than
+          filling placeholders or fabricated numbers.
+        </p>
+
+        <p style="margin-top: 28px;">
+          <a href="index.html" class="nav-link">← Back to Today's Report</a>
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="attribution">
+          Data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>
+          · On-chain mint checks via Solana RPC.
+        </div>
+        <div>Snapshot sample only — not financial advice.</div>
+      </div>
+    </footer>
+
+    <script type="module" src="methodology.js"></script>
+  </body>
+</html>

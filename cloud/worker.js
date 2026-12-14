@@ -1,0 +1,478 @@
+import {
+  CACHE_CONTROL_ARCHIVE,
+  CACHE_CONTROL_PUBLIC,
+  COHORTS,
+  COINGECKO_BASE,
+  KV_KEYS,
+  NETWORK,
+  SAMPLING,
+  THRESHOLDS,
+} from './config.js';
+import {
+  buildDailyArchive,
+  buildMethodologySnapshot,
+  buildReportHeadline,
+  computeCohortStats,
+  computeDexLifeTable,
+  computeHalfLife,
+  dedupeByBaseToken,
+  extractOhlcvSummary,
+  parseMegafilterPayload,
+  round,
+  selectRecentlyDeparted,
+  selectSurvivors,
+} from './metrics.js';
+import {
+  computeAuthorityComparison,
+  fetchMintAuthorities,
+  selectAuthoritySample,
+  resolveSolanaRpc,
+} from './solana.js';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+};
+
+function jsonResponse(body, status = 200, cacheControl = 'no-store') {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': cacheControl,
+      ...CORS_HEADERS,
+    },
+  });
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function utcDateString(ms) {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return mismatch === 0;
+}
+
+class BudgetTracker {
+  constructor(limit) {
+    this.limit = limit;
+    this.used = 0;
+  }
+
+  canSpend(n = 1) {
+    return this.used + n <= this.limit;
+  }
+
+  spend(n = 1) {
+    this.used += n;
+  }
+}
+
+async function fetchCoinGeckoJson(path, apiKey, budget) {
+  const url = `${COINGECKO_BASE}${path}`;
+  let lastError = null;
+
+  for (let attempt = 0; attempt <= SAMPLING.maxRetries; attempt += 1) {
+    if (!budget.canSpend(1)) {
+      throw new Error('Subrequest budget exhausted before CoinGecko fetch');
+    }
+    budget.spend(1);
+
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Accept: 'application/json',
+          'x-cg-pro-api-key': apiKey,
+        },
+      });
+
+      if (res.ok) {
+        return await res.json();
+      }
+
+      const text = await res.text().catch(() => '');
+      lastError = new Error(`CoinGecko HTTP ${res.status}: ${text.slice(0, 180)}`);
+
+      if ((res.status === 429 || res.status >= 500) && attempt < SAMPLING.maxRetries) {
+        await sleep(500 * (attempt + 1));
+        continue;
+      }
+      throw lastError;
+    } catch (err) {
+      lastError = err;
+      if (attempt < SAMPLING.maxRetries && budget.canSpend(1)) {
+        await sleep(400 * (attempt + 1));
+        continue;
+      }
+      throw lastError;
+    }
+  }
+
+  throw lastError || new Error('CoinGecko request failed');
+}
+
+function mergeTrendPoints(existingTrend, report) {
+  const byDate = new Map();
+  if (Array.isArray(existingTrend)) {
+    for (const point of existingTrend) {
+      if (point?.date) byDate.set(point.date, point);
+    }
+  }
+
+  byDate.set(report.date, {
+    date: report.date,
+    halfLifeHours: report.halfLife?.hours ?? null,
+    halfLifeDisplay: report.halfLife?.display ?? 'no data',
+    overallSurvivalPct: report.summary?.overallSurvivalPct ?? null,
+    sampleCount: report.summary?.totalTokens ?? 0,
+    revokedSurvivalPct: report.authority?.revoked?.survivalPct ?? null,
+    activeSurvivalPct: report.authority?.active?.survivalPct ?? null,
+  });
+
+  return Array.from(byDate.values())
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-SAMPLING.maxTrendDays);
+}
+
+/**
+ * Main data collection job triggered hourly by Cron Trigger (or optional authenticated manual run).
+ */
+export async function runCollection(env, options = {}) {
+  if (!env.CG_KEY) {
+    throw new Error('Missing required secret CG_KEY. Set it via wrangler secret put CG_KEY or cloud/.dev.vars.');
+  }
+  if (!env.LIFESPAN_KV) {
+    throw new Error('Missing KV binding LIFESPAN_KV.');
+  }
+
+  const startedAtMs = options.scheduledTime || Date.now();
+  const dateStr = utcDateString(startedAtMs);
+  const budget = new BudgetTracker(SAMPLING.maxSubrequests);
+
+  // Reserve 4 subrequests at the end for KV read/writes.
+  const fetchBudget = new BudgetTracker(SAMPLING.maxSubrequests - 4);
+
+  const errors = [];
+  const rawPools = [];
+  let cgCalls = 0;
+  let poolsScanned = 0;
+
+  for (const cohort of COHORTS) {
+    for (let page = 1; page <= SAMPLING.pagesPerCohort; page += 1) {
+      if (!fetchBudget.canSpend(1)) {
+        errors.push(`Stopped early at cohort ${cohort.id} page ${page}: subrequest budget guard`);
+        break;
+      }
+
+      const params = new URLSearchParams({
+        networks: NETWORK,
+        pool_created_hour_min: String(cohort.minHours),
+        pool_created_hour_max: String(cohort.maxHours),
+        sort: 'pool_created_at_desc',
+        page: String(page),
+        include: 'base_token,dex',
+      });
+
+      try {
+        const payload = await fetchCoinGeckoJson(`/onchain/pools/megafilter?${params.toString()}`, env.CG_KEY, fetchBudget);
+        cgCalls += 1;
+        const parsed = parseMegafilterPayload(payload, cohort, startedAtMs, THRESHOLDS);
+        rawPools.push(...parsed);
+
+        const rawCount = Array.isArray(payload?.data) ? payload.data.length : 0;
+        poolsScanned += rawCount;
+        if (rawCount < SAMPLING.perPage) {
+          break;
+        }
+      } catch (err) {
+        cgCalls += 1;
+        errors.push(`cohort ${cohort.id} p${page}: ${err.message}`);
+        break;
+      }
+
+      if (SAMPLING.requestDelayMs > 0) {
+        await sleep(SAMPLING.requestDelayMs);
+      }
+    }
+  }
+
+  // Dedupe globally by base token mint (highest liquidity pool wins).
+  const dedupedTokens = dedupeByBaseToken(rawPools);
+
+  if (dedupedTokens.length === 0) {
+    throw new Error(`No tokens fetched from CoinGecko megafilter. Errors: ${errors.join(' | ')}`);
+  }
+
+  const tokensByCohort = new Map();
+  for (const cohort of COHORTS) tokensByCohort.set(cohort.id, []);
+  for (const token of dedupedTokens) {
+    if (tokensByCohort.has(token.cohortId)) {
+      tokensByCohort.get(token.cohortId).push(token);
+    }
+  }
+
+  const cohortStats = COHORTS.map((cohort) => computeCohortStats(tokensByCohort.get(cohort.id) || [], cohort));
+  const halfLife = computeHalfLife(cohortStats);
+  const dexTable = computeDexLifeTable(dedupedTokens, COHORTS, THRESHOLDS.minDexSample);
+  const survivors = selectSurvivors(dedupedTokens, SAMPLING.maxSurvivors);
+  const departed = selectRecentlyDeparted(dedupedTokens, SAMPLING.maxDeparted);
+
+  // Enrich top recently departed tokens with hourly OHLCV for real peak hourly volume & last trade hour.
+  let ohlcvEnriched = 0;
+  for (let i = 0; i < Math.min(departed.items.length, SAMPLING.enrichDepartedOhlcvCount); i += 1) {
+    if (!fetchBudget.canSpend(1)) break;
+    const item = departed.items[i];
+    try {
+      const ohlcv = await fetchCoinGeckoJson(
+        `/onchain/networks/${NETWORK}/pools/${item.poolAddress}/ohlcv/hour?aggregate=1&limit=72&currency=usd`,
+        env.CG_KEY,
+        fetchBudget
+      );
+      cgCalls += 1;
+      const summary = extractOhlcvSummary(ohlcv, startedAtMs);
+      if (summary) {
+        item.ohlcv = summary;
+        ohlcvEnriched += 1;
+      }
+      if (SAMPLING.requestDelayMs > 0) await sleep(SAMPLING.requestDelayMs);
+    } catch (err) {
+      cgCalls += 1;
+      errors.push(`ohlcv ${item.symbol}: ${err.message}`);
+    }
+  }
+
+  // On-chain Solana authority check (mintAuthority / freezeAuthority) across sampled tokens.
+  const authoritySample = selectAuthoritySample(tokensByCohort, SAMPLING.solanaSamplePerCohort);
+  const authorityFetch = await fetchMintAuthorities(
+    authoritySample.map((t) => t.mint),
+    fetchBudget
+  );
+  if (authorityFetch.errors.length > 0) {
+    errors.push(...authorityFetch.errors);
+  }
+  const authority = computeAuthorityComparison(
+    authoritySample,
+    authorityFetch.results,
+    authorityFetch.provider
+  );
+
+  // Attach verified on-chain flags to highlighted tokens when they were part of the sample.
+  for (const item of survivors) {
+    const info = authorityFetch.results.get(item.mint);
+    item.mintAuthorityRevoked = info?.found ? info.mintAuthorityRevoked : null;
+    item.freezeAuthorityRevoked = info?.found ? info.freezeAuthorityRevoked : null;
+    item.tokenProgram = info?.found ? info.program : null;
+  }
+  for (const item of departed.items) {
+    const info = authorityFetch.results.get(item.mint);
+    item.mintAuthorityRevoked = info?.found ? info.mintAuthorityRevoked : null;
+    item.freezeAuthorityRevoked = info?.found ? info.freezeAuthorityRevoked : null;
+    item.tokenProgram = info?.found ? info.program : null;
+  }
+
+  const alive = dedupedTokens.filter((t) => t.status === 'alive').length;
+  const fading = dedupedTokens.filter((t) => t.status === 'fading').length;
+  const dead = dedupedTokens.filter((t) => t.status === 'dead').length;
+  const totalTokens = dedupedTokens.length;
+  const overallSurvival = totalTokens > 0 ? alive / totalTokens : null;
+
+  const summary = {
+    totalPoolsScanned: poolsScanned,
+    excludedPools: poolsScanned - rawPools.length,
+    totalTokens,
+    alive,
+    fading,
+    dead,
+    overallSurvival: overallSurvival !== null ? round(overallSurvival, 4) : null,
+    overallSurvivalPct: overallSurvival !== null ? round(overallSurvival * 100, 1) : null,
+    headline: '',
+  };
+  summary.headline = buildReportHeadline(halfLife, summary);
+
+  // Read existing latest (1 KV subrequest) to preserve daily trend history & archive marker.
+  budget.spend(1);
+  const existingLatest = await env.LIFESPAN_KV.get(KV_KEYS.latest, { type: 'json' });
+
+  const report = {
+    schemaVersion: 1,
+    date: dateStr,
+    generatedAt: new Date(startedAtMs).toISOString(),
+    trigger: options.trigger || 'cron',
+    summary,
+    halfLife,
+    cohorts: cohortStats,
+    dexTable,
+    authority,
+    survivors,
+    recentlyDeparted: departed,
+    trend: [],
+    archivedDates: Array.isArray(existingLatest?.archivedDates) ? existingLatest.archivedDates.slice(-60) : [],
+    methodology: buildMethodologySnapshot(),
+    stats: {
+      coingeckoCalls: cgCalls,
+      ohlcvEnriched,
+      solanaRpcCalls: authorityFetch.rpcCalls,
+      solanaRpcProvider: authorityFetch.provider,
+      subrequestsApprox: fetchBudget.used + 3,
+      durationMs: Date.now() - startedAtMs,
+    },
+    errors,
+  };
+
+  const firstToday = !report.archivedDates.includes(dateStr);
+  // The first edition may predate working RPC access. Upgrade it once on a complete sample.
+  const previousResolved = existingLatest?.archiveResolved ?? existingLatest?.authority?.resolvedCount;
+  const previousComplete = existingLatest?.archiveComplete ??
+    (previousResolved > 0 && previousResolved === existingLatest?.authority?.sampledCount);
+  const complete = authority.sampledCount > 0 && authority.resolvedCount === authority.sampledCount && !errors.length;
+  const repairArchive = existingLatest?.date === dateStr && !previousComplete && complete;
+  const archivedToday = firstToday || repairArchive;
+  report.archiveComplete = archivedToday ? complete : previousComplete;
+  report.archiveResolved = archivedToday ? authority.resolvedCount : previousResolved;
+  report.trend = archivedToday ? mergeTrendPoints(existingLatest?.trend, report) : existingLatest?.trend || [];
+
+  if (archivedToday) {
+    if (firstToday) report.archivedDates.push(dateStr);
+    report.archivedDates = report.archivedDates.sort().slice(-SAMPLING.maxTrendDays);
+    budget.spend(1);
+    await env.LIFESPAN_KV.put(KV_KEYS.dayPrefix + dateStr, JSON.stringify(buildDailyArchive(report)));
+  }
+
+  budget.spend(1);
+  await env.LIFESPAN_KV.put(KV_KEYS.latest, JSON.stringify(report));
+
+  return {
+    ok: true,
+    date: dateStr,
+    totalPoolsScanned: poolsScanned,
+    totalTokens,
+    halfLife: halfLife.display,
+    overallSurvivalPct: summary.overallSurvivalPct,
+    coingeckoCalls: cgCalls,
+    ohlcvEnriched,
+    solanaRpcCalls: authorityFetch.rpcCalls,
+    authorityResolved: authority.resolvedCount,
+    archivedToday,
+    errorsCount: errors.length,
+  };
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+
+    if (request.method === 'GET' && (path === '/' || path === '/health')) {
+      return jsonResponse(
+        {
+          service: 'lifespan-api',
+          status: 'ok',
+          endpoints: ['/report', '/days', '/day/YYYY-MM-DD'],
+          configured: {
+            cgKey: Boolean(env.CG_KEY),
+            solanaRpc: resolveSolanaRpc().provider,
+            kv: Boolean(env.LIFESPAN_KV),
+          },
+          attribution: 'Data provided by CoinGecko (https://www.coingecko.com)',
+        },
+        200,
+        'no-store'
+      );
+    }
+
+    if (request.method === 'GET' && path === '/report') {
+      if (!env.LIFESPAN_KV) {
+        return jsonResponse({ error: 'KV binding LIFESPAN_KV is not configured.' }, 500);
+      }
+      const data = await env.LIFESPAN_KV.get(KV_KEYS.latest, { type: 'json' });
+      if (!data) {
+        return jsonResponse(
+          {
+            error: 'No report generated yet. Waiting for first scheduled collection run.',
+            status: 'pending_first_run',
+          },
+          404,
+          'no-store'
+        );
+      }
+      return jsonResponse(data, 200, CACHE_CONTROL_PUBLIC);
+    }
+
+    if (request.method === 'GET' && path === '/days') {
+      if (!env.LIFESPAN_KV) {
+        return jsonResponse({ error: 'KV binding LIFESPAN_KV is not configured.' }, 500);
+      }
+      const days = [];
+      let cursor = undefined;
+      for (let i = 0; i < 5; i += 1) {
+        const page = await env.LIFESPAN_KV.list({ prefix: KV_KEYS.dayPrefix, cursor });
+        for (const key of page.keys) {
+          days.push(key.name.slice(KV_KEYS.dayPrefix.length));
+        }
+        if (page.list_complete) break;
+        cursor = page.cursor;
+      }
+      days.sort();
+      return jsonResponse({ days, count: days.length }, 200, CACHE_CONTROL_PUBLIC);
+    }
+
+    if (request.method === 'GET' && path.startsWith('/day/')) {
+      const dateStr = path.slice('/day/'.length);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+        return jsonResponse({ error: 'Invalid date format. Use /day/YYYY-MM-DD.' }, 400);
+      }
+      if (!env.LIFESPAN_KV) {
+        return jsonResponse({ error: 'KV binding LIFESPAN_KV is not configured.' }, 500);
+      }
+      const data = await env.LIFESPAN_KV.get(`${KV_KEYS.dayPrefix}${dateStr}`, { type: 'json' });
+      if (!data) {
+        return jsonResponse({ error: `No archive found for ${dateStr}.` }, 404, 'no-store');
+      }
+      return jsonResponse(data, 200, CACHE_CONTROL_ARCHIVE);
+    }
+
+    if (request.method === 'POST' && path === '/admin/run') {
+      const authHeader = request.headers.get('Authorization') || '';
+      const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const allowedByToken = Boolean(env.ADMIN_TOKEN) && timingSafeEqual(token, env.ADMIN_TOKEN);
+      const isLocal = url.hostname === '127.0.0.1' || url.hostname === 'localhost';
+      const allowedLocal = isLocal && env.ALLOW_LOCAL_TRIGGER === 'true';
+
+      if (!allowedByToken && !allowedLocal) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+
+      try {
+        const result = await runCollection(env, { trigger: 'manual', scheduledTime: Date.now() });
+        return jsonResponse(result, 200, 'no-store');
+      } catch (err) {
+        return jsonResponse({ error: err.message }, 500, 'no-store');
+      }
+    }
+
+    return jsonResponse({ error: 'Not found' }, 404);
+  },
+
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(
+      runCollection(env, {
+        trigger: 'cron',
+        scheduledTime: controller.scheduledTime || Date.now(),
+      })
+    );
+  },
+};

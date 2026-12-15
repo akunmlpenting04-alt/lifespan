@@ -130,8 +130,17 @@ function renderKpis(report) {
   document.getElementById('kpi-survival-sub').textContent = s.alive != null ? `${fmtInt(s.alive)} trading · ${fmtInt(fading)} fading · ${fmtInt(s.dead)} stopped` : '—';
   const a = report.authority || {};
   const rev = a.revoked?.total || 0, act = a.active?.total || 0;
-  document.getElementById('kpi-auth-delta').textContent = rev + act > 0 ? `${Math.round((rev / (rev + act)) * 100)}%` : 'retrying';
-  document.getElementById('kpi-auth-delta-sub').textContent = rev + act > 0 ? `${rev} of ${rev + act} sampled mints, read on Solana` : 'Solana RPC was rate-limited this hour';
+  const h = report.holders || {};
+  const kl = document.getElementById('kpi-auth-label');
+  if (h.resolvedCount && h.barelyBought) {
+    if (kl) kl.textContent = 'Barely bought';
+    document.getElementById('kpi-auth-delta').textContent = fmtPct(h.barelyBought.sharePct);
+    document.getElementById('kpi-auth-delta-sub').textContent = `of ${h.resolvedCount} sampled tokens: 95%+ of supply never left the curve or pool, read on Solana`;
+  } else {
+    if (kl) kl.textContent = 'Mint authority revoked';
+    document.getElementById('kpi-auth-delta').textContent = rev + act > 0 ? `${Math.round((rev / (rev + act)) * 100)}%` : 'next hour';
+    document.getElementById('kpi-auth-delta-sub').textContent = rev + act > 0 ? `${rev} of ${rev + act} sampled mints, read on Solana` : 'On-chain read runs at the top of each hour';
+  }
   document.getElementById('kpi-sample').textContent = fmtInt(s.totalTokens);
   document.getElementById('kpi-sample-sub').textContent = s.totalPoolsScanned != null ? `${fmtInt(s.totalPoolsScanned)} pools scanned, deduplicated by mint` : '—';
 }
@@ -294,12 +303,42 @@ function downloadDexCsv() {
 }
 
 /* ---------- on-chain authority ---------- */
+function holderBlock(h) {
+  if (!h || !h.resolvedCount) return '';
+  const bb = h.barelyBought || {};
+  const head = `In ${fmtPct(bb.sharePct)} of sampled new tokens, pools and bonding curves still hold 95% or more of the supply: almost nobody bought them.`;
+  const dots = (h.programDistribution || []).map((v) => `<span class="hd ${v >= 95 ? 'hd-c' : 'hd-s'}" style="left:${Math.min(100, Math.max(0, v))}%" title="${v}%"></span>`).join('');
+  const bar = (label, b, cls) => `<div class="auth-row"><div class="auth-row-label"><span>${label}</span><b>${fmtPct(b.survivalPct)} still trading · n=${b.total || 0}</b></div><div class="comp"><span class="${cls}" style="width:${Math.max(2, b.survivalPct || 0)}%"></span></div></div>`;
+  let split = '';
+  if (h.concentrated && h.spread) {
+    const c = h.concentrated, s = h.spread;
+    const v = h.deltaPctPoints > 0 ? `Among tokens that were bought, spread-out holders go with longer life: ${fmtPct(s.survivalPct)} still trade, against ${fmtPct(c.survivalPct)} when the top 10 wallets hold more than ${h.medianTop10OfCirculatingPct}% of what was bought.`
+      : h.deltaPctPoints < 0 ? `Among tokens that were bought, the more concentrated half is trading more this hour: ${fmtPct(c.survivalPct)} against ${fmtPct(s.survivalPct)}.`
+      : `Among tokens that were bought, both halves trade at the same rate this hour (${fmtPct(s.survivalPct)}).`;
+    split = `<p class="auth-verdict small">${esc(v)}</p>
+      ${bar(`Top 10 wallets hold ≤ ${h.medianTop10OfCirculatingPct}% of bought supply`, s, 'c-rev')}
+      ${bar(`Top 10 wallets hold > ${h.medianTop10OfCirculatingPct}% of bought supply`, c, 'c-act')}`;
+  }
+  return `<div class="holder-block">
+    <h3 class="sub-head">Where the supply sits</h3>
+    <p class="auth-verdict">${esc(head)}</p>
+    <div class="holder-strip" aria-label="Share of supply still in pools and bonding curves, one dot per token">${dots}<span class="hd-median" style="left:${h.medianProgramHeldPct}%"><i>median ${h.medianProgramHeldPct}%</i></span></div>
+    <div class="holder-axis"><span>0%</span><span>Supply still in pools and bonding curves</span><span>100%</span></div>
+    ${split}
+    <div class="auth-grid">
+      <div class="mini">Barely bought, still trading<b>${fmtPct(bb.survivalPct)} · n=${bb.total || 0}</b></div>
+      <div class="mini">Median top-10 wallet share<b>${h.medianTop10OfCirculatingPct != null ? `${h.medianTop10OfCirculatingPct}% of bought` : `${h.medianTop10WalletPct}% of supply`}</b></div>
+    </div>
+    <p class="footnote">From the 20 largest token accounts of each mint (getTokenLargestAccounts) and their owners (getMultipleAccounts). An owner on the ed25519 curve is a wallet; an owner off the curve is a program address, such as a pool vault or a bonding curve. ${h.resolvedCount} mints read${h.comparedCount != null ? `, ${h.comparedCount} with bought supply to compare` : ''}${h.smallSample ? '; a small sample, so read the split as a signal, not proof' : ''}.</p>
+  </div>`;
+}
+
 function renderAuthority(report) {
   const p = document.getElementById('authority-panel'); if (!p) return;
   const a = report?.authority;
   const rpcErr = (report?.errors || []).some((e) => String(e).startsWith('Solana RPC'));
   if (!a || !a.resolvedCount) {
-    p.innerHTML = `<p class="rpc-state">${rpcErr ? `The public Solana RPC rate-limited this hour's check, so ${a?.sampledCount || 'the'} sampled mints were not read. CoinGecko figures above are complete; the check runs again at the top of the next hour.` : 'No on-chain sample in this edition.'}</p>`;
+    p.innerHTML = `<p class="rpc-state">${rpcErr ? `Solana RPC did not answer this hour's check, so ${a?.sampledCount || 'the'} sampled mints were not read. CoinGecko figures above are complete; the check runs again at the top of the next hour.` : 'No on-chain sample in this edition.'}</p>`;
     return;
   }
   const rev = a.revoked || { total: 0 }, act = a.active || { total: 0 };
@@ -312,8 +351,9 @@ function renderAuthority(report) {
   else verdict = 'Both groups are still trading at the same rate in this sample.';
   const spl = a.programs?.['spl-token'] || 0, t22 = a.programs?.['spl-token-2022'] || 0;
   const pct = (x, tot) => (tot ? (x / tot) * 100 : 0);
-  p.innerHTML = `
-    <p class="auth-verdict">${esc(verdict)}</p>
+  p.innerHTML = `${holderBlock(report.holders)}
+    <h3 class="sub-head">Mint and freeze authority</h3>
+    <p class="auth-verdict small">${esc(verdict)}</p>
     <div class="auth-row"><div class="auth-row-label"><span>Mint authority</span><b>${rev.total} revoked · ${act.total} active</b></div>
       <div class="comp">${rev.total ? `<span class="c-rev" style="width:${pct(rev.total, n)}%">${Math.round(pct(rev.total, n))}%</span>` : ''}${act.total ? `<span class="c-act" style="width:${pct(act.total, n)}%">${Math.round(pct(act.total, n))}%</span>` : ''}</div></div>
     <div class="auth-row"><div class="auth-row-label"><span>Token program</span><b>${spl} SPL · ${t22} Token-2022</b></div>
@@ -324,7 +364,7 @@ function renderAuthority(report) {
       <div class="mini">Freeze revoked, still trading<b>${fmtPct(a.freeze?.revoked?.survivalPct)}</b></div>
       <div class="mini">Mints read on-chain<b>${a.resolvedCount} of ${a.sampledCount}</b></div>
     </div>
-    <p class="footnote">Read with Solana getMultipleAccounts (jsonParsed). A small sample shows correlation, not cause.</p>`;
+    <p class="footnote">Read with Solana getMultipleAccounts (jsonParsed) through Helius RPC. A small sample shows correlation, not cause.</p>`;
 }
 
 /* ---------- trend ---------- */
@@ -425,7 +465,9 @@ function setupLookup() {
           <div class="mini">Volume, last 6h<b>${fmtUsd(d.volume6h)}</b></div>
           <div class="mini">Liquidity<b>${fmtUsd(d.liquidityUsd)}</b></div>
           <div class="mini">Pools<b>${fmtInt(d.poolCount)}</b></div>
+          ${d.holders ? `<div class="mini">Top 10 wallets hold<b>${d.holders.top10WalletPct}% of supply</b></div><div class="mini">Largest wallet<b>${d.holders.largestWalletPct}%</b></div>` : ''}
         </div>
+        ${d.holders ? `<p class="lookup-verdict small"><b>${d.holders.programHeldPct}%</b> of supply sits in pools and bonding curves. ${d.holders.top10OfCirculatingPct != null ? `Of the rest, <b>${d.holders.top10OfCirculatingPct}%</b> is in the 10 largest wallets${d.holderMedianPct != null ? ` (today's sample median: ${d.holderMedianPct}%)` : ''}.` : 'Almost none of it has been bought.'}</p>` : ''}
         <div class="lookup-links">
           <button type="button" class="copy-mint" data-copy="${esc(d.mint)}">${esc(shortMint(d.mint))}</button>
           <span>Main pool on ${esc(d.dexName || 'unknown DEX')}</span>

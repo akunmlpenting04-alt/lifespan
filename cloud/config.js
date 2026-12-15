@@ -62,6 +62,8 @@ export const SAMPLING = {
   enrichDepartedOhlcvCount: 3,
   solanaSamplePerCohort: 3,
   solanaBatchSize: 100,
+  holderSamplePerCohort: 2,
+  holderBatchSize: 8,
   maxRetries: 1,
   maxSubrequests: 46,
   maxSurvivors: 8,

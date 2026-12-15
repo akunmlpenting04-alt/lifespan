@@ -2,7 +2,7 @@
 
 *How long does a Solana token live?*
 
-Lifespan publishes an hourly edition about activity in new Solana pools. Open the report to see which age groups still trade, how launchpads compare, and what the sampled mint accounts say about token authorities. Built for the **Analytics, Data & Media** track of the Long Tail hackathon (CoinGecko API × Superteam).
+Lifespan publishes an hourly edition about activity in new Solana pools. Open the report to see which age groups still trade, how launchpads compare, and what Solana itself says about the sampled tokens: how concentrated their holders are and whether their authorities are revoked. Built for the **Analytics, Data & Media** track of the Long Tail hackathon (CoinGecko API × Superteam).
 
 [Read the live report](https://lifespan-solana.pages.dev) · [Methodology](https://lifespan-solana.pages.dev/methodology.html) · [Report JSON](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) · [Demo video](https://youtu.be/7fMtbgsPOak)
 
@@ -24,13 +24,19 @@ For up to three entries in *Recently departed*, the Worker also requests hourly 
 
 ## Token check
 
-Paste any Solana mint into the page (or open `https://lifespan-solana.pages.dev/?mint=<address>`). The Worker endpoint `GET /lookup?mint=` reads the token's pools from CoinGecko (`/onchain/networks/solana/tokens/{mint}/pools`), sums the last 6 hours of trades and volume across them, applies the same Alive / Fading / Dead rule, and compares the token with the age point closest to its age in the latest edition.
+Paste any Solana mint into the page (try chips for BONK and tokens from the current report are offered) (or open `https://lifespan-solana.pages.dev/?mint=<address>`). The Worker endpoint `GET /lookup?mint=` reads the token's pools from CoinGecko (`/onchain/networks/solana/tokens/{mint}/pools`), sums the last 6 hours of trades and volume across them, applies the same Alive / Fading / Dead rule, and compares the token with the age point closest to its age in the latest edition.
 
 ## How Solana is used
 
-Each hourly run picks three evenly spaced mints from each nonempty age group and reads them with confirmed `getMultipleAccounts` calls (ten accounts per call). The Worker reads `mintAuthority`, `freezeAuthority` and the token program from `jsonParsed` mint accounts. A null authority means it has been revoked. It groups resolved mints by authority status and computes the share that is still *Alive* in each group. Finding so far: nearly every new launchpad token already has its mint authority revoked, so a revoked authority alone no longer separates survivors from the rest.
+Lifespan reads Solana directly through a Helius RPC endpoint (the key is a Worker secret, `HELIUS_KEY`; without it the Worker falls back to the public mainnet RPC).
 
-The small sample fits the public RPC batch limit. An empty group has no measured rate, and a failed RPC lookup remains unresolved. An observed gap describes this snapshot only. The deployment uses the keyless [PublicNode Solana mainnet endpoint](https://solana.publicnode.com/).
+**Where the supply sits.** Each hourly run takes two mints per age point and asks Solana for their 20 largest token accounts (`getTokenLargestAccounts`, sent as one JSON-RPC batch). A second batched `getMultipleAccounts` call reads who owns each account. An owner on the ed25519 curve is a wallet; an owner off the curve is a program-derived address, such as a pool vault or a launchpad bonding curve. From this the report gives, per mint, the share of supply still held by pools and bonding curves and the share of the *bought* supply (everything outside them) held by the 10 largest wallets. It reports how many new tokens were barely bought at all (95% or more still in the curve or pool), then splits the bought tokens at their median top-10 share and compares how many in each half are still trading. The off-curve check is implemented in `cloud/holders.js` without any SDK.
+
+**Authorities and token program.** Three mints per age point are read with `getMultipleAccounts` (`jsonParsed`) for `mintAuthority`, `freezeAuthority`, supply and the token program (SPL Token or Token-2022). A null authority means it has been revoked. Finding so far: nearly every new launchpad token already has its mint authority revoked, so a revoked authority alone no longer separates survivors from the rest, which is why holder concentration is measured too.
+
+**Token check.** `/lookup` reads the mint account (`getAccountInfo`) and its largest holders for any address a reader pastes, and shows mint/freeze/Token-2022 tags and the top-10 wallet share next to the CoinGecko trading data.
+
+Samples are small (22 to 33 mints an hour), so each split is labelled as a signal, not proof. A failed RPC read stays unresolved instead of being guessed.
 
 ## Run locally
 
@@ -56,7 +62,8 @@ The static site lives in `app/` and has no build step. The Worker lives in `clou
 | Endpoint | Response |
 | --- | --- |
 | [GET /health](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/health) | Worker status and configured bindings |
-| [GET /report](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) | Latest edition with cohorts, DEX rows, authority groups, highlights and collection warnings |
+| [GET /report](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) | Latest edition with cohorts, DEX rows, holder concentration, authority groups, highlights and collection warnings |
+| [GET /lookup?mint=](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/lookup?mint=DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263) | One token: 6-hour activity across its pools, age, on-chain authorities, top-10 wallet share and the matching age point |
 | [GET /days](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/days) | Available UTC archive dates |
 | [GET /day/2026-12-14](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/day/2026-12-14) | Example daily archive with aggregate statistics |
 

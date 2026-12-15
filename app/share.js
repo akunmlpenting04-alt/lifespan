@@ -78,7 +78,7 @@ export async function renderShareCard(canvas, report, size = 'portrait') {
   const stats = [
     ['Half-life', hl.display || '—', COL.mint],
     ['Still trading', s.overallSurvivalPct != null ? `${s.overallSurvivalPct.toFixed(1)}%` : '—', COL.t1],
-    ['Mint revoked', rv + ac ? `${Math.round((rv / (rv + ac)) * 100)}%` : '—', COL.t1],
+    report.holders?.barelyBought ? ['Barely bought', `${Math.round(report.holders.barelyBought.sharePct)}%`, COL.t1] : ['Mint revoked', rv + ac ? `${Math.round((rv / (rv + ac)) * 100)}%` : '—', COL.t1],
     ['Tokens', s.totalTokens != null ? s.totalTokens.toLocaleString('en-US') : '—', COL.t1],
   ];
   if (land) {

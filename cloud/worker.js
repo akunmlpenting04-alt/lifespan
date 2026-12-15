@@ -1,3 +1,4 @@
+import { computeHolderComparison, fetchHolderConcentration } from './holders.js';
 import {
   CACHE_CONTROL_ARCHIVE,
   CACHE_CONTROL_PUBLIC,
@@ -274,18 +275,36 @@ export async function runCollection(env, options = {}) {
     authorityFetch.provider
   );
 
+  // Holder concentration (top-10 wallets) for up to SAMPLING.holderSamplePerCohort mints per age point.
+  const holderSample = [];
+  const perCohortCount = new Map();
+  for (const t of authoritySample) {
+    const n = perCohortCount.get(t.cohortId) || 0;
+    if (n >= SAMPLING.holderSamplePerCohort) continue;
+    if (!authorityFetch.results.get(t.mint)?.found) continue;
+    perCohortCount.set(t.cohortId, n + 1);
+    holderSample.push(t);
+  }
+  const supplyByMint = new Map();
+  for (const t of holderSample) { const info = authorityFetch.results.get(t.mint); supplyByMint.set(t.mint, { supply: info.supply, decimals: info.decimals }); }
+  const holderFetch = await fetchHolderConcentration(holderSample.map((t) => t.mint), supplyByMint, env, fetchBudget);
+  if (holderFetch.errors.length) errors.push(...holderFetch.errors);
+  const holders = computeHolderComparison(holderSample, holderFetch.results, holderFetch.skipped);
+
   // Attach verified on-chain flags to highlighted tokens when they were part of the sample.
   for (const item of survivors) {
     const info = authorityFetch.results.get(item.mint);
     item.mintAuthorityRevoked = info?.found ? info.mintAuthorityRevoked : null;
     item.freezeAuthorityRevoked = info?.found ? info.freezeAuthorityRevoked : null;
     item.tokenProgram = info?.found ? info.program : null;
+    item.top10WalletPct = holderFetch.results.get(item.mint)?.top10WalletPct ?? null;
   }
   for (const item of departed.items) {
     const info = authorityFetch.results.get(item.mint);
     item.mintAuthorityRevoked = info?.found ? info.mintAuthorityRevoked : null;
     item.freezeAuthorityRevoked = info?.found ? info.freezeAuthorityRevoked : null;
     item.tokenProgram = info?.found ? info.program : null;
+    item.top10WalletPct = holderFetch.results.get(item.mint)?.top10WalletPct ?? null;
   }
 
   const alive = dedupedTokens.filter((t) => t.status === 'alive').length;
@@ -321,6 +340,7 @@ export async function runCollection(env, options = {}) {
     cohorts: cohortStats,
     dexTable,
     authority,
+    holders,
     survivors,
     recentlyDeparted: departed,
     trend: [],
@@ -329,7 +349,7 @@ export async function runCollection(env, options = {}) {
     stats: {
       coingeckoCalls: cgCalls,
       ohlcvEnriched,
-      solanaRpcCalls: authorityFetch.rpcCalls,
+      solanaRpcCalls: authorityFetch.rpcCalls + holderFetch.rpcCalls,
       solanaRpcProvider: authorityFetch.provider,
       subrequestsApprox: fetchBudget.used + 3,
       durationMs: Date.now() - startedAtMs,
@@ -426,6 +446,7 @@ export default {
         const status = classifyToken(agg);
         const ageHours = Math.max(...own.map((t) => t.ageHours || 0));
         let authority = null;
+        let mintSupply = null;
         const rpcCfg = resolveSolanaRpc(env);
         for (const rpcUrl of [rpcCfg.url, rpcCfg.fallback]) {
           try {
@@ -433,9 +454,19 @@ export default {
             if (!r.ok) continue;
             const j = await r.json();
             const info = parseMintAccountInfo(j?.result?.value);
-            if (info.found) { authority = { mintAuthorityRevoked: info.mintAuthorityRevoked, freezeAuthorityRevoked: info.freezeAuthorityRevoked, tokenProgram: info.program }; }
+            if (info.found) {
+              authority = { mintAuthorityRevoked: info.mintAuthorityRevoked, freezeAuthorityRevoked: info.freezeAuthorityRevoked, tokenProgram: info.program };
+              mintSupply = { supply: info.supply, decimals: info.decimals };
+            }
             break;
           } catch { /* try next RPC */ }
+        }
+        let holders = null;
+        if (mintSupply?.supply) {
+          try {
+            const hf = await fetchHolderConcentration([mint], new Map([[mint, mintSupply]]), env, null);
+            holders = hf.results.get(mint) || null;
+          } catch { holders = null; }
         }
         let comparison = null;
         const latest = env.LIFESPAN_KV ? await env.LIFESPAN_KV.get(KV_KEYS.latest, { type: 'json' }) : null;
@@ -462,6 +493,8 @@ export default {
           liquidityUsd: Math.round(sum('liquidityUsd')),
           comparison,
           authority,
+          holders,
+          holderMedianPct: latest?.holders?.medianTop10OfCirculatingPct ?? null,
           attribution: 'Data provided by CoinGecko (https://www.coingecko.com)',
         }, 200, 'public, max-age=120');
       } catch (err) {

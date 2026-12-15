@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "npx wrangler dev --test-scheduled",
     "deploy": "npx wrangler deploy",
-    "test": "node --test metrics.test.mjs solana.test.mjs"
+    "test": "node --test metrics.test.mjs solana.test.mjs holders.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.173.1"

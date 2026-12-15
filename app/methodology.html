@@ -121,17 +121,27 @@
           </table>
         </div>
 
-        <h2>6. How Solana Is Used (On-Chain Authority Check)</h2>
+        <h2>6. How Solana Is Used</h2>
         <p>
-          The Worker reads up to <span id="meth-sol-sample">1</span> mint per age group, selected from the middle of its deduplicated list. It queries public Solana mainnet through PublicNode using
-          Solana RPC <code>getMultipleAccounts</code> with <code>encoding: "jsonParsed"</code> (compatible with both
-          legacy SPL Token and Token-2022 mints). It reads <code>mintAuthority</code> and <code>freezeAuthority</code>
-          directly on-chain. A <code>null</code> authority means it has been revoked. Unresolved accounts are excluded from both groups.
+          All on-chain reads go through a Helius Solana mainnet RPC endpoint (falling back to the public mainnet RPC if no key is set).
         </p>
         <p>
-          Lifespan then compares survival rates between tokens whose mint authority is revoked versus still active,
-          and also tracks freeze authority and token program counts. These figures report observed correlation,
-          not causation.
+          <strong>Where the supply sits.</strong> Each hour, two mints per age group are read with
+          <code>getTokenLargestAccounts</code> (the 20 largest token accounts), sent as one JSON-RPC batch, then a batched
+          <code>getMultipleAccounts</code> call returns the owner of each account. An owner on the ed25519 curve is a
+          wallet. An owner off the curve is a program-derived address, such as a pool vault or a launchpad bonding curve.
+          Lifespan reports the share of supply still in pools and bonding curves, counts a token as <em>barely bought</em> when that share is
+          95% or more, and for the other tokens measures the share of the bought supply held by the 10 largest wallets. Bought tokens are split at
+          the median of that share and the share still trading is compared between the halves.
+        </p>
+        <p>
+          <strong>Authorities.</strong> Up to <span id="meth-sol-sample">3</span> mints per age group are read with
+          <code>getMultipleAccounts</code> and <code>encoding: "jsonParsed"</code> (legacy SPL Token and Token-2022). It reads
+          <code>mintAuthority</code>, <code>freezeAuthority</code>, supply and the token program. A <code>null</code> authority means it
+          has been revoked. Unresolved accounts are excluded from every group.
+        </p>
+        <p>
+          These comparisons describe one hour's small sample. They show correlation, not cause.
         </p>
 
         <h2>7. Honest Limitations</h2>
@@ -151,7 +161,7 @@
       <div class="wrap footer-inner">
         <div class="attribution">
           <img src="assets/lifespan-mark.png" alt="" width="22" height="22" />
-          <span>Data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>. On-chain checks via Solana RPC.</span>
+          <span>Data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener noreferrer">CoinGecko</a>. On-chain checks via Solana RPC (Helius).</span>
         </div>
         <div class="footer-links"><a href="https://github.com/akunmlpenting04-alt/lifespan" target="_blank" rel="noopener noreferrer">Source code</a><span>A sample, not every token. Not financial advice.</span></div>
       </div>

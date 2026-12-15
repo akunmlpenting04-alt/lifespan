@@ -304,13 +304,13 @@ function downloadDexCsv() {
 
 /* ---------- on-chain authority ---------- */
 function holderBlock(h) {
-  if (!h || !h.resolvedCount) return '';
+  if (!h || !h.resolvedCount || !h.barelyBought) return '';
   const bb = h.barelyBought || {};
   const head = `In ${fmtPct(bb.sharePct)} of sampled new tokens, pools and bonding curves still hold 95% or more of the supply: almost nobody bought them.`;
   const dots = (h.programDistribution || []).map((v) => `<span class="hd ${v >= 95 ? 'hd-c' : 'hd-s'}" style="left:${Math.min(100, Math.max(0, v))}%" title="${v}%"></span>`).join('');
   const bar = (label, b, cls) => `<div class="auth-row"><div class="auth-row-label"><span>${label}</span><b>${fmtPct(b.survivalPct)} still trading · n=${b.total || 0}</b></div><div class="comp"><span class="${cls}" style="width:${Math.max(2, b.survivalPct || 0)}%"></span></div></div>`;
   let split = '';
-  if (h.concentrated && h.spread) {
+  if (h.concentrated && h.spread && h.concentrated.total >= 2 && h.spread.total >= 2) {
     const c = h.concentrated, s = h.spread;
     const v = h.deltaPctPoints > 0 ? `Among tokens that were bought, spread-out holders go with longer life: ${fmtPct(s.survivalPct)} still trade, against ${fmtPct(c.survivalPct)} when the top 10 wallets hold more than ${h.medianTop10OfCirculatingPct}% of what was bought.`
       : h.deltaPctPoints < 0 ? `Among tokens that were bought, the more concentrated half is trading more this hour: ${fmtPct(c.survivalPct)} against ${fmtPct(s.survivalPct)}.`
@@ -322,9 +322,9 @@ function holderBlock(h) {
   return `<div class="holder-block">
     <h3 class="sub-head">Where the supply sits</h3>
     <p class="auth-verdict">${esc(head)}</p>
-    <div class="holder-strip" aria-label="Share of supply still in pools and bonding curves, one dot per token">${dots}<span class="hd-median" style="left:${h.medianProgramHeldPct}%"><i>median ${h.medianProgramHeldPct}%</i></span></div>
+    <div class="holder-strip" aria-label="Share of supply still in pools and bonding curves, one dot per token">${dots}<span class="hd-median${h.medianProgramHeldPct > 70 ? ' flip' : ''}" style="left:${h.medianProgramHeldPct}%"><i>median ${h.medianProgramHeldPct}%</i></span></div>
     <div class="holder-axis"><span>0%</span><span>Supply still in pools and bonding curves</span><span>100%</span></div>
-    ${split}
+    ${split || (h.comparedCount ? `<p class="auth-verdict small">${esc(`Only ${h.comparedCount} sampled tokens were bought enough to compare holders this hour; in those, the top 10 wallets hold a median ${h.medianTop10OfCirculatingPct}% of what was bought.`)}</p>` : '')}
     <div class="auth-grid">
       <div class="mini">Barely bought, still trading<b>${fmtPct(bb.survivalPct)} · n=${bb.total || 0}</b></div>
       <div class="mini">Median top-10 wallet share<b>${h.medianTop10OfCirculatingPct != null ? `${h.medianTop10OfCirculatingPct}% of bought` : `${h.medianTop10WalletPct}% of supply`}</b></div>

@@ -331,3 +331,4 @@ code { font-family: var(--mono); font-size: .86em; color: var(--t1); background:
 .holder-strip .hd-median i { position: absolute; top: -16px; left: 4px; font-style: normal; font-family: var(--mono); font-size: 10.5px; color: var(--t2); white-space: nowrap; }
 .holder-axis { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10.5px; color: var(--t3); margin-bottom: 4px; }
 .lookup-facts { flex-wrap: wrap; }
+.holder-strip .hd-median.flip i { left: auto; right: 4px; }

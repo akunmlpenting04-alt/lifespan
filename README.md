@@ -4,7 +4,7 @@
 
 Lifespan publishes an hourly edition about activity in new Solana pools. Open the report to see which age groups still trade, how launchpads compare, and what Solana itself says about the sampled tokens: how concentrated their holders are and whether their authorities are revoked. Built for the **Analytics, Data & Media** track of the Long Tail hackathon (CoinGecko API × Superteam).
 
-[Read the live report](https://lifespan-solana.pages.dev) · [Methodology](https://lifespan-solana.pages.dev/methodology.html) · [Report JSON](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) · [Demo video](https://youtu.be/7fMtbgsPOak)
+[Read the live report](https://lifespan-solana.pages.dev) · [Methodology](https://lifespan-solana.pages.dev/methodology.html) · [Report JSON](https://lifespan-api.bsvk-news-ai-cloud.workers.dev/report) · [Demo video](https://youtu.be/2mDuNJvGyOc)
 
 **Built from 1 Dec 2026 onward.**
 
@@ -83,12 +83,16 @@ The maintainer can trigger the published Worker once from the repo root with `./
 
 ## Screenshots
 
-Production edition from 14 December 2026. The current report updates hourly. [Data provided by CoinGecko](https://www.coingecko.com)
+Production editions from 15 December 2026. The report updates hourly. [Data provided by CoinGecko](https://www.coingecko.com)
 
-![Desktop edition with the headline, sample size and cohort chart](docs/report-desktop.png)
+![Report hero: headline, 100-token cohort grid and key figures](docs/report-desktop.png)
 
-| Samsung Galaxy S10+ | Cohort distribution |
+| Phone | Survival curve with 95% band and half-life |
 | --- | --- |
-| <img src="docs/report-phone.png" alt="Live report on a physical Samsung phone" width="300"> | <img src="docs/cohort-breakdown.png" alt="Stacked distribution of Alive, Fading and Dead pools" width="680"> |
+| <img src="docs/report-phone.png" alt="Live report on a phone" width="300"> | <img src="docs/cohort-breakdown.png" alt="Survival curve with confidence band and half-life callout" width="680"> |
+
+![On-chain panel: where the supply sits, holder split and authorities read on Solana](docs/onchain.png)
+
+![Launchpad comparison table with sorting and CSV download](docs/launchpads.png)
 
 ![Public methodology page explaining data sources and classification](docs/methodology.png)
